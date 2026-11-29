@@ -13,10 +13,9 @@ public class PlayerGrab : MonoBehaviour
 {
     [SerializeField] float grabDistance = 3f;
     [SerializeField] float holdDistance = 1.8f;
-    [SerializeField] float moveThrowThreshold = 0.75f;
-    [SerializeField] float throwSpeedFactor = 2.5f;
-    [SerializeField] float minThrowForce = 4f;
-    [SerializeField] float maxThrowForce = 18f;
+    [SerializeField]
+    [Tooltip("Impulso al lanzar con Attack (F / West). Interact solo suelta.")]
+    float throwImpulse = 14f;
     [SerializeField] float maxGrabMass = 25f;
 
     [Header("Hold Collision")]
@@ -34,6 +33,7 @@ public class PlayerGrab : MonoBehaviour
     Camera playerCamera;
     CharacterController controller;
     InputAction grabAction;
+    InputAction throwAction;
     bool inputBound;
 
     Rigidbody heldBody;
@@ -194,6 +194,10 @@ public class PlayerGrab : MonoBehaviour
 
         grabAction = playerInput.actions["Interact"];
         grabAction.performed += OnGrabPressed;
+
+        throwAction = playerInput.actions["Attack"];
+        throwAction.performed += OnThrowPressed;
+
         inputBound = true;
     }
 
@@ -204,6 +208,8 @@ public class PlayerGrab : MonoBehaviour
 
         if (grabAction != null)
             grabAction.performed -= OnGrabPressed;
+        if (throwAction != null)
+            throwAction.performed -= OnThrowPressed;
         inputBound = false;
     }
 
@@ -235,31 +241,35 @@ public class PlayerGrab : MonoBehaviour
 
         if (heldBody != null)
         {
-            Vector3 impulse = CalculateReleaseImpulse();
-            if (NetworkDropHandler != null)
-                NetworkDropHandler.Invoke(impulse);
-            else
-                ReleaseHold(impulse, restorePhysics: true);
+            DropHeld(Vector3.zero);
             return;
         }
 
         TryGrab();
     }
 
-    Vector3 CalculateReleaseImpulse()
+    void OnThrowPressed(InputAction.CallbackContext context)
     {
-        if (controller == null || playerCamera == null)
-            return Vector3.zero;
+        if (!grabActive || IsMenuOpen() || heldBody == null)
+            return;
 
-        Vector3 planar = controller.velocity;
-        planar.y = 0f;
-        float speed = planar.magnitude;
+        if (health == null)
+            TryGetComponent(out health);
+        if (health != null && health.IsDead)
+            return;
 
-        if (speed < moveThrowThreshold)
-            return Vector3.zero;
+        if (playerCamera == null)
+            return;
 
-        float strength = Mathf.Clamp(speed * throwSpeedFactor, minThrowForce, maxThrowForce);
-        return playerCamera.transform.forward * strength;
+        DropHeld(playerCamera.transform.forward * throwImpulse);
+    }
+
+    void DropHeld(Vector3 impulse)
+    {
+        if (NetworkDropHandler != null)
+            NetworkDropHandler.Invoke(impulse);
+        else
+            ReleaseHold(impulse, restorePhysics: true);
     }
 
     public void ConstrainLook(

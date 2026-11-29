@@ -1732,10 +1732,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerGrab
   grabDistance: 3
   holdDistance: 2.2
-  moveThrowThreshold: 0.75
-  throwSpeedFactor: 2.5
-  minThrowForce: 4
-  maxThrowForce: 18
+  throwImpulse: 14
   maxGrabMass: 25
   lookSearchIterations: 10
   softPushAcceleration: 16
