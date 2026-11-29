@@ -29,6 +29,10 @@ public class NetworkPlayerController : NetworkBehaviour
     [SerializeField]
     float maxSoftPushSpeed = 3f;
 
+    [SerializeField]
+    [Tooltip("Evita spamear SoftPush ServerRpc en cada hit del CharacterController.")]
+    float softPushNetworkInterval = 0.05f;
+
     readonly SyncVar<int> colorIndex = new();
     readonly SyncVar<bool> isCrouching = new();
 
@@ -40,6 +44,7 @@ public class NetworkPlayerController : NetworkBehaviour
     PlayerHealth health;
     bool offlineLocalControl;
     bool crouchHooked;
+    float nextSoftPushNetworkTime;
 
     public Camera PlayerCamera => playerCamera;
     public bool HasLocalControl => offlineLocalControl || (IsSpawned && IsOwner);
@@ -365,18 +370,26 @@ public class NetworkPlayerController : NetworkBehaviour
 
     void HandleSoftPushFromMotor(Rigidbody body, Vector3 point)
     {
-        if (body == null || body.isKinematic)
+        if (body == null)
             return;
 
         if (offlineLocalControl || !IsSpawned)
         {
+            if (body.isKinematic)
+                return;
             PlayerSoftPush.SoftPushDynamicBody(body, point, softPushAcceleration, maxSoftPushSpeed);
             return;
         }
 
-        if (!body.TryGetComponent(out NetworkObject nob) || !nob.IsSpawned)
+        // En cliente el RB sincronizado suele ser kinematic: no filtrar aquí.
+        NetworkObject nob = body.GetComponentInParent<NetworkObject>();
+        if (nob == null || !nob.IsSpawned)
             return;
 
+        if (Time.time < nextSoftPushNetworkTime)
+            return;
+
+        nextSoftPushNetworkTime = Time.time + softPushNetworkInterval;
         SoftPushObjectServerRpc(nob, point);
     }
 

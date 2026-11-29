@@ -242,18 +242,22 @@ public class PlayerMovement : MonoBehaviour
             return;
 
         Rigidbody body = hit.rigidbody;
-        if (body == null || body.isKinematic)
+        if (body == null)
             return;
 
         Vector3 pushDir = new Vector3(hit.moveDirection.x, 0f, hit.moveDirection.z);
         if (pushDir.sqrMagnitude < 0.0001f)
             return;
 
+        // Online: el proxy del prop puede ser kinematic; SoftPushHandler manda ServerRpc.
         if (SoftPushHandler != null)
         {
             SoftPushHandler.Invoke(body, hit.point);
             return;
         }
+
+        if (body.isKinematic)
+            return;
 
         PlayerSoftPush.SoftPushDynamicBody(
             body,

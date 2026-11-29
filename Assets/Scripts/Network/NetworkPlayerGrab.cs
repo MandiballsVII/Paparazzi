@@ -112,9 +112,12 @@ public class NetworkPlayerGrab : NetworkBehaviour
 
     void SoftPushDynamicFromMotor(Rigidbody body, Vector3 fromPoint)
     {
-        if (body == null || body.isKinematic)
+        if (body == null)
             return;
-        if (!body.TryGetComponent(out NetworkObject nob) || !nob.IsSpawned)
+
+        // Proxy cliente a menudo kinematic; el server valida al aplicar.
+        NetworkObject nob = body.GetComponentInParent<NetworkObject>();
+        if (nob == null || !nob.IsSpawned)
             return;
 
         SoftPushDynamicServerRpc(nob, fromPoint);
