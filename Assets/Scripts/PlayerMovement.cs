@@ -27,7 +27,6 @@ public class PlayerMovement : MonoBehaviour
     PlayerPauseMenu pauseMenu;
     PlayerStance stance;
     PlayerHealth health;
-    PlayerGrab grab;
     InputAction moveAction;
     InputAction lookAction;
     InputAction jumpAction;
@@ -65,7 +64,6 @@ public class PlayerMovement : MonoBehaviour
             stance = gameObject.AddComponent<PlayerStance>();
         stance.Initialize(pivot);
 
-        TryGetComponent(out grab);
         RebindActions();
     }
 
@@ -85,7 +83,6 @@ public class PlayerMovement : MonoBehaviour
         TryGetComponent(out pauseMenu);
         TryGetComponent(out stance);
         TryGetComponent(out health);
-        TryGetComponent(out grab);
 
         if (cameraPivot == null)
         {
@@ -193,19 +190,12 @@ public class PlayerMovement : MonoBehaviour
                               || playerInput.currentControlScheme == null);
         float scale = usingMouse ? mouseSensitivity : stickSensitivity * Time.deltaTime;
 
-        float previousYaw = yaw;
-        float previousPitch = pitch;
         yaw += look.x * scale;
         pitch -= look.y * scale;
         pitch = Mathf.Clamp(pitch, -85f, 85f);
 
         transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         cameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
-
-        if (grab == null)
-            TryGetComponent(out grab);
-        if (grab != null && grab.IsHolding)
-            grab.ConstrainLook(ref yaw, ref pitch, previousYaw, previousPitch, transform, cameraPivot);
     }
 
     void Move()

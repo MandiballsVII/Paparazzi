@@ -5,7 +5,8 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Agarre compartido (local, Gym y online).
-/// Online: NetworkPlayerGrab engancha handlers y SyncVars; este script hace hold/look/soft-push.
+/// Cámara libre; el prop se frena con cast/despenetración (estilo Half-Life).
+/// Online: NetworkPlayerGrab engancha handlers y SyncVars.
 /// </summary>
 [RequireComponent(typeof(PlayerInput))]
 [DisallowMultipleComponent]
@@ -19,7 +20,6 @@ public class PlayerGrab : MonoBehaviour
     [SerializeField] float maxGrabMass = 25f;
 
     [Header("Hold Collision")]
-    [SerializeField] int lookSearchIterations = 10;
     [SerializeField] float softPushAcceleration = 16f;
     [SerializeField] float maxSoftPushSpeed = 3f;
 
@@ -272,74 +272,6 @@ public class PlayerGrab : MonoBehaviour
             ReleaseHold(impulse, restorePhysics: true);
     }
 
-    public void ConstrainLook(
-        ref float yaw,
-        ref float pitch,
-        float previousYaw,
-        float previousPitch,
-        Transform body,
-        Transform cameraPivot)
-    {
-        if (heldBody == null || heldCollider == null || playerCamera == null || body == null || cameraPivot == null)
-            return;
-
-        if (Mathf.Abs(Mathf.DeltaAngle(previousYaw, yaw)) < 0.0001f
-            && Mathf.Abs(pitch - previousPitch) < 0.0001f)
-            return;
-
-        ApplyLook(body, cameraPivot, yaw, pitch);
-        if (!IsCurrentHoldBlocked())
-            return;
-
-        float lowYaw = previousYaw;
-        float lowPitch = previousPitch;
-        float highYaw = yaw;
-        float highPitch = pitch;
-
-        for (int i = 0; i < lookSearchIterations; i++)
-        {
-            float midYaw = Mathf.LerpAngle(lowYaw, highYaw, 0.5f);
-            float midPitch = Mathf.Lerp(lowPitch, highPitch, 0.5f);
-            ApplyLook(body, cameraPivot, midYaw, midPitch);
-
-            if (IsCurrentHoldBlocked())
-            {
-                highYaw = midYaw;
-                highPitch = midPitch;
-            }
-            else
-            {
-                lowYaw = midYaw;
-                lowPitch = midPitch;
-            }
-        }
-
-        yaw = lowYaw;
-        pitch = lowPitch;
-        ApplyLook(body, cameraPivot, yaw, pitch);
-    }
-
-    static void ApplyLook(Transform body, Transform cameraPivot, float yaw, float pitch)
-    {
-        body.rotation = Quaternion.Euler(0f, yaw, 0f);
-        cameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
-    }
-
-    bool IsCurrentHoldBlocked()
-    {
-        if (heldBody == null || heldCollider == null || playerCamera == null)
-            return false;
-
-        Transform cam = playerCamera.transform;
-        Vector3 holdPoint = cam.position + cam.forward * holdDistance;
-        return HeldObjectHoldQuery.IsPoseBlocked(
-            heldCollider,
-            heldBody.transform,
-            transform,
-            holdPoint,
-            cam.rotation);
-    }
-
     void LateUpdate()
     {
         if (!grabActive || IsMenuOpen())
@@ -367,10 +299,11 @@ public class PlayerGrab : MonoBehaviour
         Vector3 desired = cam.position + cam.forward * holdDistance;
         Quaternion rot = cam.rotation;
 
-        Vector3 holdPoint = HeldObjectHoldQuery.ResolvePose(
+        Vector3 holdPoint = HeldObjectHoldQuery.ResolveHoldPoint(
             heldCollider,
             heldBody.transform,
             transform,
+            cam.position,
             desired,
             rot,
             out Vector3 correction);

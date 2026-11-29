@@ -1734,7 +1734,6 @@ MonoBehaviour:
   holdDistance: 2.2
   throwImpulse: 14
   maxGrabMass: 25
-  lookSearchIterations: 10
   softPushAcceleration: 16
   maxSoftPushSpeed: 3
   holdNetworkSyncInterval: 0.05

@@ -1,12 +1,12 @@
 using UnityEngine;
 
 /// <summary>
-/// Colisión de hold con el collider real del objeto.
-/// Look: IsPoseBlocked. Movimiento: ResolvePose (saca el objeto y indica corrección).
+/// Colisión de hold: cast cámara→destino (anti-túnel) + despenetración.
 /// </summary>
 public static class HeldObjectHoldQuery
 {
     static readonly Collider[] OverlapBuffer = new Collider[32];
+    static readonly RaycastHit[] CastHits = new RaycastHit[32];
 
     public static float EstimateRadius(Collider col, float fallback = 0.25f)
     {
@@ -15,6 +15,104 @@ public static class HeldObjectHoldQuery
 
         Vector3 e = col.bounds.extents;
         return Mathf.Max(0.05f, Mathf.Max(e.x, Mathf.Max(e.y, e.z)));
+    }
+
+    /// <summary>
+    /// Punto de hold alcanzable: SphereCast desde la cámara hasta desired.
+    /// Evita teletransportar el prop al otro lado de una pared.
+    /// </summary>
+    public static Vector3 CastHoldPoint(
+        Vector3 origin,
+        Vector3 desired,
+        float radius,
+        Transform playerRoot,
+        Transform heldRoot,
+        out bool hitObstacle,
+        float skin = 0.02f,
+        int layerMask = Physics.DefaultRaycastLayers)
+    {
+        hitObstacle = false;
+        Vector3 delta = desired - origin;
+        float distance = delta.magnitude;
+        if (distance < 0.0001f)
+            return desired;
+
+        Vector3 direction = delta / distance;
+        float castRadius = Mathf.Max(0.04f, radius);
+
+        int count = Physics.SphereCastNonAlloc(
+            origin,
+            castRadius,
+            direction,
+            CastHits,
+            distance,
+            layerMask,
+            QueryTriggerInteraction.Ignore);
+
+        float nearest = distance;
+        bool found = false;
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit hit = CastHits[i];
+            if (hit.collider == null)
+                continue;
+            if (IsIgnoredCollider(hit.collider, playerRoot, heldRoot))
+                continue;
+            if (hit.distance < nearest)
+            {
+                nearest = hit.distance;
+                found = true;
+            }
+        }
+
+        if (!found)
+            return desired;
+
+        hitObstacle = true;
+        float stop = Mathf.Max(0f, nearest - skin);
+        return origin + direction * stop;
+    }
+
+    /// <summary>
+    /// Cast + despenetración. correction solo por despenetración (empuje del portador).
+    /// </summary>
+    public static Vector3 ResolveHoldPoint(
+        Collider heldCollider,
+        Transform heldRoot,
+        Transform playerRoot,
+        Vector3 origin,
+        Vector3 desiredPosition,
+        Quaternion worldRotation,
+        out Vector3 correction,
+        float skin = 0.01f,
+        int iterations = 4,
+        int layerMask = Physics.DefaultRaycastLayers)
+    {
+        correction = Vector3.zero;
+        if (heldCollider == null || heldRoot == null)
+            return desiredPosition;
+
+        float radius = EstimateRadius(heldCollider) * 0.85f;
+        Vector3 castPoint = CastHoldPoint(
+            origin,
+            desiredPosition,
+            radius,
+            playerRoot,
+            heldRoot,
+            out _,
+            skin: 0.02f,
+            layerMask);
+
+        return ResolvePose(
+            heldCollider,
+            heldRoot,
+            playerRoot,
+            castPoint,
+            worldRotation,
+            out correction,
+            skin,
+            iterations,
+            layerMask);
     }
 
     public static bool IsPoseBlocked(
@@ -43,8 +141,41 @@ public static class HeldObjectHoldQuery
     }
 
     /// <summary>
-    /// Resuelve la pose para que el collider no penetre. correction = resolved - desired
-    /// (útil para impedir que el player camine atravesando el obstáculo).
+    /// Look bloqueado: el cast no alcanza el hold completo o la pose ideal penetra.
+    /// </summary>
+    public static bool IsHoldLookBlocked(
+        Collider heldCollider,
+        Transform heldRoot,
+        Transform playerRoot,
+        Vector3 origin,
+        Vector3 desiredPosition,
+        Quaternion worldRotation,
+        float holdDistance,
+        int layerMask = Physics.DefaultRaycastLayers)
+    {
+        if (heldCollider == null || heldRoot == null)
+            return false;
+
+        float radius = EstimateRadius(heldCollider) * 0.85f;
+        Vector3 castPoint = CastHoldPoint(
+            origin,
+            desiredPosition,
+            radius,
+            playerRoot,
+            heldRoot,
+            out bool hitObstacle,
+            skin: 0.02f,
+            layerMask);
+
+        float reachable = Vector3.Distance(origin, castPoint);
+        if (hitObstacle && reachable < holdDistance * 0.92f)
+            return true;
+
+        return IsPoseBlocked(heldCollider, heldRoot, playerRoot, desiredPosition, worldRotation, layerMask);
+    }
+
+    /// <summary>
+    /// Resuelve la pose para que el collider no penetre. correction = resolved - start
     /// </summary>
     public static Vector3 ResolvePose(
         Collider heldCollider,
@@ -86,6 +217,22 @@ public static class HeldObjectHoldQuery
         return pos;
     }
 
+    static bool IsIgnoredCollider(Collider other, Transform playerRoot, Transform heldRoot)
+    {
+        if (other == null)
+            return true;
+
+        Transform ot = other.transform;
+        if (heldRoot != null && (ot == heldRoot || ot.IsChildOf(heldRoot)))
+            return true;
+        if (playerRoot != null && (ot == playerRoot || ot.IsChildOf(playerRoot)))
+            return true;
+        if (other is CharacterController cc && playerRoot != null && cc.transform == playerRoot)
+            return true;
+
+        return false;
+    }
+
     static bool TryGetPenetration(
         Collider heldCollider,
         Transform heldRoot,
@@ -116,13 +263,7 @@ public static class HeldObjectHoldQuery
             Collider other = OverlapBuffer[i];
             if (other == null || other == heldCollider)
                 continue;
-
-            Transform ot = other.transform;
-            if (ot == heldRoot || ot.IsChildOf(heldRoot))
-                continue;
-            if (playerRoot != null && (ot == playerRoot || ot.IsChildOf(playerRoot)))
-                continue;
-            if (other is CharacterController cc && playerRoot != null && cc.transform == playerRoot)
+            if (IsIgnoredCollider(other, playerRoot, heldRoot))
                 continue;
 
             if (!Physics.ComputePenetration(
