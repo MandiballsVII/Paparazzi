@@ -2,8 +2,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Agarre cooperativo local: mass &lt;= maxGrabMass * holders.
-/// Pose = media de los puntos de hold de cada jugador.
+/// Agarre cooperativo local: latch siempre (hasta maxHolders);
+/// lift cuando mass &lt;= suma de maxGrabMass de los holders.
+/// Lift multi: springs. Lift solo (1 holder y ya cubre masa): kinematic al hold point.
 /// </summary>
 [DefaultExecutionOrder(50)]
 [DisallowMultipleComponent]
@@ -18,48 +19,70 @@ public class CarryableProp : MonoBehaviour
         public int frame;
     }
 
-    Rigidbody body;
-    readonly HashSet<PlayerGrab> holders = new();
-    readonly List<Sample> samples = new();
-    bool wasKinematic;
-    bool usedGravity;
-    bool carrying;
+    [SerializeField] int maxHolders = 4;
+    [SerializeField] float springStrength = 40f;
+    [SerializeField] float springDamping = 8f;
+    [SerializeField] float maxSpringForce = 120f;
 
-    public int HolderCount => holders.Count;
+    Rigidbody body;
+    readonly Dictionary<PlayerGrab, float> holderCapacity = new();
+    readonly List<Sample> samples = new();
+    bool lifting;
+    bool soloKinematic;
+
+    public int HolderCount => holderCapacity.Count;
     public float Mass => body != null ? body.mass : 0f;
+    public bool IsLifting => lifting;
 
     void Awake()
     {
         TryGetComponent(out body);
     }
 
-    public bool CanAcceptGrab(float maxGrabMassPerPlayer)
+    public static int RequiredHolders(float mass, float maxGrabMassPerPlayer)
+    {
+        if (maxGrabMassPerPlayer <= 0.01f)
+            return 99;
+        return Mathf.Max(1, Mathf.CeilToInt(mass / maxGrabMassPerPlayer));
+    }
+
+    public bool CanLatch(float maxGrabMassPerPlayer)
     {
         if (body == null && !TryGetComponent(out body))
             return false;
-        if (maxGrabMassPerPlayer <= 0f)
+        if (holderCapacity.Count >= maxHolders)
             return false;
-        return body.mass <= maxGrabMassPerPlayer * (holders.Count + 1);
+        // Cabe en el cupo teórico de este player (no latch a un sofá de 10 si maxGrabMass es ridículo).
+        return RequiredHolders(body.mass, maxGrabMassPerPlayer) <= maxHolders;
     }
+
+    public bool CanAcceptGrab(float maxGrabMassPerPlayer) => CanLatch(maxGrabMassPerPlayer);
 
     public static bool CanAcceptGrab(Rigidbody rb, float maxGrabMassPerPlayer, int currentHolders)
     {
         if (rb == null || maxGrabMassPerPlayer <= 0f)
             return false;
-        return rb.mass <= maxGrabMassPerPlayer * (currentHolders + 1);
+        // Compat: “¿con un holder más se podría levantar?” — ya no bloquea el latch.
+        return currentHolders < 4;
     }
+
+    float TotalCapacity()
+    {
+        float sum = 0f;
+        foreach (float c in holderCapacity.Values)
+            sum += c;
+        return sum;
+    }
+
+    bool ComputeLiftable() => body != null && body.mass <= TotalCapacity();
 
     public bool TryRegister(PlayerGrab grab, float maxGrabMassPerPlayer)
     {
-        if (grab == null || !CanAcceptGrab(maxGrabMassPerPlayer))
+        if (grab == null || !CanLatch(maxGrabMassPerPlayer))
             return false;
 
-        if (!holders.Add(grab))
-            return true;
-
-        if (holders.Count == 1)
-            BeginCarry();
-
+        holderCapacity[grab] = maxGrabMassPerPlayer;
+        RefreshLiftState();
         return true;
     }
 
@@ -68,24 +91,25 @@ public class CarryableProp : MonoBehaviour
         if (grab == null)
             return;
 
-        holders.Remove(grab);
+        holderCapacity.Remove(grab);
         for (int i = samples.Count - 1; i >= 0; i--)
         {
             if (samples[i].grab == grab)
                 samples.RemoveAt(i);
         }
 
-        if (holders.Count == 0)
-            EndCarry(throwImpulse);
-        else if (throwImpulse.sqrMagnitude > 0.0001f && body != null && carrying)
+        if (holderCapacity.Count == 0)
         {
-            // Con otros holders el cuerpo sigue kinematic: impulso al soltar el último.
+            EndLift(throwImpulse);
+            return;
         }
+
+        RefreshLiftState();
     }
 
     public void SubmitHoldPose(PlayerGrab grab, Vector3 position, Quaternion rotation)
     {
-        if (grab == null || !holders.Contains(grab))
+        if (grab == null || !holderCapacity.ContainsKey(grab) || !lifting)
             return;
 
         int frame = Time.frameCount;
@@ -112,62 +136,66 @@ public class CarryableProp : MonoBehaviour
         });
     }
 
-    void LateUpdate()
+    void RefreshLiftState()
     {
-        if (!carrying || holders.Count == 0 || body == null)
-            return;
-
-        int frame = Time.frameCount;
-        Vector3 sumPos = Vector3.zero;
-        Vector3 sumFwd = Vector3.zero;
-        Vector3 sumUp = Vector3.zero;
-        int count = 0;
-
-        for (int i = 0; i < samples.Count; i++)
-        {
-            Sample s = samples[i];
-            if (s.frame != frame || s.grab == null || !holders.Contains(s.grab))
-                continue;
-            sumPos += s.position;
-            sumFwd += s.rotation * Vector3.forward;
-            sumUp += s.rotation * Vector3.up;
-            count++;
-        }
-
-        if (count == 0)
-            return;
-
-        Vector3 pos = sumPos / count;
-        if (sumFwd.sqrMagnitude < 0.0001f)
-            sumFwd = transform.forward;
-        if (sumUp.sqrMagnitude < 0.0001f)
-            sumUp = Vector3.up;
-        Quaternion rot = Quaternion.LookRotation(sumFwd.normalized, sumUp.normalized);
-
-        body.MovePosition(pos);
-        body.MoveRotation(rot);
-        body.transform.SetPositionAndRotation(pos, rot);
+        bool wantLift = ComputeLiftable();
+        if (wantLift && !lifting)
+            BeginLift();
+        else if (!wantLift && lifting)
+            EndLift(Vector3.zero);
+        else if (lifting)
+            UpdateSoloKinematicMode();
     }
 
-    void BeginCarry()
+    void UpdateSoloKinematicMode()
     {
-        if (body == null || carrying)
+        bool wantSolo = holderCapacity.Count == 1;
+        if (wantSolo == soloKinematic || body == null)
             return;
 
-        wasKinematic = body.isKinematic;
-        usedGravity = body.useGravity;
+        if (wantSolo)
+        {
+            body.isKinematic = true;
+            body.useGravity = false;
+            soloKinematic = true;
+        }
+        else
+        {
+            body.isKinematic = false;
+            body.useGravity = true;
+            soloKinematic = false;
+        }
+    }
+
+    void BeginLift()
+    {
+        if (body == null || lifting)
+            return;
+
+        lifting = true;
+        soloKinematic = holderCapacity.Count == 1;
         body.linearVelocity = Vector3.zero;
         body.angularVelocity = Vector3.zero;
-        body.useGravity = false;
-        body.isKinematic = true;
-        carrying = true;
+
+        if (soloKinematic)
+        {
+            body.useGravity = false;
+            body.isKinematic = true;
+        }
+        else
+        {
+            body.useGravity = true;
+            body.isKinematic = false;
+        }
     }
 
-    void EndCarry(Vector3 throwImpulse)
+    void EndLift(Vector3 throwImpulse)
     {
         if (body == null)
         {
-            carrying = false;
+            lifting = false;
+            soloKinematic = false;
+            samples.Clear();
             return;
         }
 
@@ -179,9 +207,9 @@ public class CarryableProp : MonoBehaviour
         }
         else
         {
-            body.isKinematic = wasKinematic;
-            body.useGravity = usedGravity;
-            if (!body.isKinematic && throwImpulse.sqrMagnitude > 0f)
+            body.isKinematic = false;
+            body.useGravity = true;
+            if (throwImpulse.sqrMagnitude > 0f && holderCapacity.Count == 0)
             {
                 body.linearVelocity = Vector3.zero;
                 body.angularVelocity = Vector3.zero;
@@ -189,15 +217,65 @@ public class CarryableProp : MonoBehaviour
             }
         }
 
-        carrying = false;
+        lifting = false;
+        soloKinematic = false;
         samples.Clear();
+    }
+
+    void LateUpdate()
+    {
+        if (!lifting || !soloKinematic || body == null || holderCapacity.Count != 1)
+            return;
+
+        int frame = Time.frameCount;
+        for (int i = 0; i < samples.Count; i++)
+        {
+            Sample s = samples[i];
+            if (s.frame != frame || s.grab == null || !holderCapacity.ContainsKey(s.grab))
+                continue;
+
+            body.MovePosition(s.position);
+            body.MoveRotation(s.rotation);
+            body.transform.SetPositionAndRotation(s.position, s.rotation);
+            return;
+        }
+    }
+
+    void FixedUpdate()
+    {
+        if (!lifting || soloKinematic || body == null || body.isKinematic)
+            return;
+
+        int frame = Time.frameCount;
+        Vector3 forceSum = Vector3.zero;
+        int count = 0;
+
+        for (int i = 0; i < samples.Count; i++)
+        {
+            Sample s = samples[i];
+            // LateUpdate escribe samples; FixedUpdate del frame siguiente los consume.
+            if (s.grab == null || !holderCapacity.ContainsKey(s.grab))
+                continue;
+            if (frame - s.frame > 1)
+                continue;
+
+            Vector3 delta = s.position - body.worldCenterOfMass;
+            Vector3 spring = delta * springStrength - body.linearVelocity * springDamping;
+            if (spring.sqrMagnitude > maxSpringForce * maxSpringForce)
+                spring = spring.normalized * maxSpringForce;
+            forceSum += spring;
+            count++;
+        }
+
+        if (count > 0)
+            body.AddForce(forceSum, ForceMode.Acceleration);
     }
 
     void OnDisable()
     {
-        holders.Clear();
+        holderCapacity.Clear();
         samples.Clear();
-        if (carrying)
-            EndCarry(Vector3.zero);
+        if (lifting)
+            EndLift(Vector3.zero);
     }
 }

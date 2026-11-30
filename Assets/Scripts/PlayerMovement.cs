@@ -41,6 +41,7 @@ public class PlayerMovement : MonoBehaviour
     bool jumpQueued;
     bool crouchToggleLatched;
     bool motorActive = true;
+    bool moveLocked;
 
     public Camera PlayerCamera { get; private set; }
 
@@ -53,6 +54,13 @@ public class PlayerMovement : MonoBehaviour
     {
         get => motorActive;
         set => motorActive = value;
+    }
+
+    /// <summary>Latch sin lift: bloquea WASD/salto; la mirada sigue libre.</summary>
+    public bool MoveLocked
+    {
+        get => moveLocked;
+        set => moveLocked = value;
     }
 
     public void Initialize(Transform pivot, Camera camera)
@@ -153,6 +161,14 @@ public class PlayerMovement : MonoBehaviour
 
         UpdateCrouch();
         Look();
+        if (moveLocked)
+        {
+            jumpQueued = false;
+            if (controller != null && controller.enabled && controller.isGrounded && velocity.y < 0f)
+                velocity.y = -2f;
+            return;
+        }
+
         Move();
         SeparateFromPlayers();
     }

@@ -4,8 +4,8 @@ using FishNet.Object.Synchronizing;
 using UnityEngine;
 
 /// <summary>
-/// Agarre cooperativo en red. mass &lt;= maxGrabMass * holders.
-/// El server promedia las poses de hold de cada jugador.
+/// Agarre cooperativo en red: latch libre; lift cuando mass &lt;= suma capacidades.
+/// Multi-lift: springs en server. Solo-lift: kinematic al hold del único holder.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 [DisallowMultipleComponent]
@@ -18,43 +18,63 @@ public class NetworkCarryableProp : NetworkBehaviour
         public bool valid;
     }
 
+    [SerializeField] int maxHolders = 4;
+    [SerializeField] float springStrength = 40f;
+    [SerializeField] float springDamping = 8f;
+    [SerializeField] float maxSpringForce = 120f;
+
     readonly SyncVar<int> holderCount = new();
+    readonly SyncVar<bool> isLifting = new();
 
     Rigidbody body;
+    readonly Dictionary<int, float> holderCapacity = new(); // ObjectId -> maxGrabMass
     readonly List<NetworkObject> holders = new();
     readonly Dictionary<int, HoldSample> samples = new();
-    bool wasKinematic;
-    bool usedGravity;
-    bool carrying;
+    bool soloKinematic;
 
     public int HolderCount => IsSpawned ? holderCount.Value : holders.Count;
+    public bool IsLifting => IsSpawned ? isLifting.Value : false;
 
     void Awake()
     {
         TryGetComponent(out body);
     }
 
-    public bool CanAcceptGrab(float maxGrabMassPerPlayer)
+    public bool CanLatch(float maxGrabMassPerPlayer)
     {
         if (body == null && !TryGetComponent(out body))
             return false;
         int current = IsServerInitialized ? holders.Count : holderCount.Value;
-        return CarryableProp.CanAcceptGrab(body, maxGrabMassPerPlayer, current);
+        if (current >= maxHolders)
+            return false;
+        return CarryableProp.RequiredHolders(body.mass, maxGrabMassPerPlayer) <= maxHolders;
     }
+
+    public bool CanAcceptGrab(float maxGrabMassPerPlayer) => CanLatch(maxGrabMassPerPlayer);
+
+    float TotalCapacity()
+    {
+        float sum = 0f;
+        foreach (float c in holderCapacity.Values)
+            sum += c;
+        return sum;
+    }
+
+    bool ComputeLiftable() => body != null && body.mass <= TotalCapacity();
 
     public bool ServerTryAddHolder(NetworkObject holder, float maxGrabMassPerPlayer)
     {
         if (!IsServerInitialized || holder == null || body == null)
             return false;
-        if (!CanAcceptGrab(maxGrabMassPerPlayer))
+        if (!CanLatch(maxGrabMassPerPlayer))
             return false;
         if (holders.Contains(holder))
             return true;
 
         holders.Add(holder);
+        holderCapacity[holder.ObjectId] = maxGrabMassPerPlayer;
         holderCount.Value = holders.Count;
-        if (holders.Count == 1)
-            BeginCarry();
+        RefreshLiftState();
         return true;
     }
 
@@ -65,16 +85,25 @@ public class NetworkCarryableProp : NetworkBehaviour
 
         int id = holder.ObjectId;
         holders.Remove(holder);
+        holderCapacity.Remove(id);
         samples.Remove(id);
         holderCount.Value = holders.Count;
 
         if (holders.Count == 0)
-            EndCarry(throwImpulse);
+        {
+            EndLift(throwImpulse);
+            isLifting.Value = false;
+            return;
+        }
+
+        RefreshLiftState();
     }
 
     public void ServerSubmitHold(NetworkObject holder, Vector3 position, Quaternion rotation)
     {
         if (!IsServerInitialized || holder == null || !holders.Contains(holder))
+            return;
+        if (!isLifting.Value)
             return;
 
         samples[holder.ObjectId] = new HoldSample
@@ -90,64 +119,69 @@ public class NetworkCarryableProp : NetworkBehaviour
         return IsServerInitialized && holder != null && holders.Contains(holder);
     }
 
-    void FixedUpdate()
+    void RefreshLiftState()
     {
-        if (!IsServerInitialized || !carrying || holders.Count == 0 || body == null)
-            return;
-
-        Vector3 sumPos = Vector3.zero;
-        Vector3 sumFwd = Vector3.zero;
-        Vector3 sumUp = Vector3.zero;
-        int count = 0;
-
-        for (int i = 0; i < holders.Count; i++)
+        bool wantLift = ComputeLiftable() && holders.Count > 0;
+        if (wantLift && !isLifting.Value)
         {
-            NetworkObject holder = holders[i];
-            if (holder == null)
-                continue;
-            if (!samples.TryGetValue(holder.ObjectId, out HoldSample sample) || !sample.valid)
-                continue;
-
-            sumPos += sample.position;
-            sumFwd += sample.rotation * Vector3.forward;
-            sumUp += sample.rotation * Vector3.up;
-            count++;
+            BeginLift();
+            isLifting.Value = true;
         }
-
-        if (count == 0)
-            return;
-
-        Vector3 pos = sumPos / count;
-        if (sumFwd.sqrMagnitude < 0.0001f)
-            sumFwd = transform.forward;
-        if (sumUp.sqrMagnitude < 0.0001f)
-            sumUp = Vector3.up;
-        Quaternion rot = Quaternion.LookRotation(sumFwd.normalized, sumUp.normalized);
-
-        body.MovePosition(pos);
-        body.MoveRotation(rot);
-        body.transform.SetPositionAndRotation(pos, rot);
+        else if (!wantLift && isLifting.Value)
+        {
+            EndLift(Vector3.zero);
+            isLifting.Value = false;
+        }
+        else if (wantLift)
+            UpdateSoloKinematicMode();
     }
 
-    void BeginCarry()
+    void UpdateSoloKinematicMode()
     {
-        if (body == null || carrying)
+        bool wantSolo = holders.Count == 1;
+        if (wantSolo == soloKinematic || body == null)
             return;
 
-        wasKinematic = body.isKinematic;
-        usedGravity = body.useGravity;
+        if (wantSolo)
+        {
+            body.isKinematic = true;
+            body.useGravity = false;
+            soloKinematic = true;
+        }
+        else
+        {
+            body.isKinematic = false;
+            body.useGravity = true;
+            soloKinematic = false;
+        }
+    }
+
+    void BeginLift()
+    {
+        if (body == null)
+            return;
+
+        soloKinematic = holders.Count == 1;
         body.linearVelocity = Vector3.zero;
         body.angularVelocity = Vector3.zero;
-        body.useGravity = false;
-        body.isKinematic = true;
-        carrying = true;
+
+        if (soloKinematic)
+        {
+            body.useGravity = false;
+            body.isKinematic = true;
+        }
+        else
+        {
+            body.useGravity = true;
+            body.isKinematic = false;
+        }
     }
 
-    void EndCarry(Vector3 throwImpulse)
+    void EndLift(Vector3 throwImpulse)
     {
         if (body == null)
         {
-            carrying = false;
+            soloKinematic = false;
             samples.Clear();
             return;
         }
@@ -160,9 +194,9 @@ public class NetworkCarryableProp : NetworkBehaviour
         }
         else
         {
-            body.isKinematic = wasKinematic;
-            body.useGravity = usedGravity;
-            if (!body.isKinematic && throwImpulse.sqrMagnitude > 0f)
+            body.isKinematic = false;
+            body.useGravity = true;
+            if (throwImpulse.sqrMagnitude > 0f && holders.Count == 0)
             {
                 body.linearVelocity = Vector3.zero;
                 body.angularVelocity = Vector3.zero;
@@ -170,17 +204,61 @@ public class NetworkCarryableProp : NetworkBehaviour
             }
         }
 
-        carrying = false;
+        soloKinematic = false;
         samples.Clear();
+    }
+
+    void FixedUpdate()
+    {
+        if (!IsServerInitialized || !isLifting.Value || body == null || holders.Count == 0)
+            return;
+
+        if (soloKinematic || body.isKinematic)
+        {
+            if (!soloKinematic || holders.Count != 1)
+                return;
+
+            NetworkObject only = holders[0];
+            if (only == null || !samples.TryGetValue(only.ObjectId, out HoldSample sample) || !sample.valid)
+                return;
+
+            body.MovePosition(sample.position);
+            body.MoveRotation(sample.rotation);
+            body.transform.SetPositionAndRotation(sample.position, sample.rotation);
+            return;
+        }
+
+        Vector3 forceSum = Vector3.zero;
+        int count = 0;
+        for (int i = 0; i < holders.Count; i++)
+        {
+            NetworkObject holder = holders[i];
+            if (holder == null)
+                continue;
+            if (!samples.TryGetValue(holder.ObjectId, out HoldSample sample) || !sample.valid)
+                continue;
+
+            Vector3 delta = sample.position - body.worldCenterOfMass;
+            Vector3 spring = delta * springStrength - body.linearVelocity * springDamping;
+            if (spring.sqrMagnitude > maxSpringForce * maxSpringForce)
+                spring = spring.normalized * maxSpringForce;
+            forceSum += spring;
+            count++;
+        }
+
+        if (count > 0)
+            body.AddForce(forceSum, ForceMode.Acceleration);
     }
 
     public override void OnStopServer()
     {
         base.OnStopServer();
         holders.Clear();
+        holderCapacity.Clear();
         samples.Clear();
         holderCount.Value = 0;
-        if (carrying)
-            EndCarry(Vector3.zero);
+        if (isLifting.Value)
+            EndLift(Vector3.zero);
+        isLifting.Value = false;
     }
 }

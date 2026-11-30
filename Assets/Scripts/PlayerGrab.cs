@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Agarre compartido (local, Gym y online).
-/// Cámara libre; prop con cast. Masa limita push/grab/throw; CarryableProp = multi-hold local.
+/// Latch ≠ lift: puedes engancharte a un prop pesado; lift cuando haya capacidad suficiente.
 /// </summary>
 [RequireComponent(typeof(PlayerInput))]
 [DisallowMultipleComponent]
@@ -16,7 +16,7 @@ public class PlayerGrab : MonoBehaviour
 
     [Header("Mass Limits")]
     [SerializeField]
-    [Tooltip("No se puede agarrar solo si mass > esto. Con N holders: mass <= maxGrabMass * N.")]
+    [Tooltip("Capacidad de este player. Lift si mass <= suma de maxGrabMass de los holders.")]
     float maxGrabMass = 25f;
 
     [SerializeField]
@@ -43,7 +43,9 @@ public class PlayerGrab : MonoBehaviour
     PlayerHealth health;
     Camera playerCamera;
     CharacterController controller;
+    PlayerMovement movement;
     CarryableProp localCarry;
+    NetworkCarryableProp networkCarry;
     InputAction grabAction;
     InputAction throwAction;
     bool inputBound;
@@ -118,7 +120,9 @@ public class PlayerGrab : MonoBehaviour
         heldBody = body;
         heldCollider = col != null ? col : body.GetComponent<Collider>();
         localCarry = null;
+        networkCarry = null;
         physicsConfiguredByUs = false;
+        body.TryGetComponent(out networkCarry);
 
         if (configurePhysics && body.TryGetComponent(out CarryableProp carry))
         {
@@ -126,11 +130,14 @@ public class PlayerGrab : MonoBehaviour
             {
                 heldBody = null;
                 heldCollider = null;
+                networkCarry = null;
+                ClearMoveLock();
                 return;
             }
 
             localCarry = carry;
             RefreshIgnoredCollisions();
+            RefreshMoveLock();
             return;
         }
 
@@ -146,6 +153,7 @@ public class PlayerGrab : MonoBehaviour
         }
 
         RefreshIgnoredCollisions();
+        RefreshMoveLock();
     }
 
     public void ReleaseHold(Vector3 impulse, bool restorePhysics)
@@ -156,11 +164,15 @@ public class PlayerGrab : MonoBehaviour
         {
             localCarry.Unregister(this, impulse);
             localCarry = null;
+            networkCarry = null;
             heldBody = null;
             heldCollider = null;
             physicsConfiguredByUs = false;
+            ClearMoveLock();
             return;
         }
+
+        networkCarry = null;
 
         if (heldBody != null && restorePhysics)
         {
@@ -187,12 +199,14 @@ public class PlayerGrab : MonoBehaviour
         heldBody = null;
         heldCollider = null;
         physicsConfiguredByUs = false;
+        ClearMoveLock();
     }
 
     void Awake()
     {
         playerInput = GetComponent<PlayerInput>();
         TryGetComponent(out controller);
+        TryGetComponent(out movement);
         TryGetComponent(out pauseMenu);
         TryGetComponent(out health);
 
@@ -220,10 +234,43 @@ public class PlayerGrab : MonoBehaviour
         else if (heldBody != null && NetworkDropHandler != null)
         {
             localCarry = null;
+            networkCarry = null;
             heldBody = null;
             heldCollider = null;
             physicsConfiguredByUs = false;
+            ClearMoveLock();
         }
+    }
+
+    bool IsCarryLifting()
+    {
+        if (localCarry != null)
+            return localCarry.IsLifting;
+        if (networkCarry != null)
+            return networkCarry.IsLifting;
+        // Agarre exclusivo (sin CarryableProp): siempre "lift".
+        return true;
+    }
+
+    void RefreshMoveLock()
+    {
+        if (movement == null)
+            TryGetComponent(out movement);
+        if (movement == null)
+            return;
+
+        bool waitingLatch = heldBody != null
+                            && (localCarry != null || networkCarry != null)
+                            && !IsCarryLifting();
+        movement.MoveLocked = waitingLatch;
+    }
+
+    void ClearMoveLock()
+    {
+        if (movement == null)
+            TryGetComponent(out movement);
+        if (movement != null)
+            movement.MoveLocked = false;
     }
 
     void BindInput()
@@ -312,7 +359,15 @@ public class PlayerGrab : MonoBehaviour
             return;
 
         if (heldBody == null || playerCamera == null)
+        {
+            ClearMoveLock();
             return;
+        }
+
+        if (networkCarry == null)
+            heldBody.TryGetComponent(out networkCarry);
+
+        RefreshMoveLock();
 
         if (heldBody.TryGetComponent(out PlayerHealth heldHealth) && !heldHealth.IsDead)
         {
@@ -322,6 +377,10 @@ public class PlayerGrab : MonoBehaviour
                 ReleaseHold(Vector3.zero, restorePhysics: true);
             return;
         }
+
+        // Latch sin lift: plantado, sin mover el prop.
+        if (!IsCarryLifting())
+            return;
 
         if (heldCollider == null)
             heldBody.TryGetComponent(out heldCollider);
@@ -351,7 +410,7 @@ public class PlayerGrab : MonoBehaviour
 
         if (localCarry != null)
             localCarry.SubmitHoldPose(this, holdPoint, rot);
-        else
+        else if (networkCarry == null)
             ApplyHoldPose(heldBody, holdPoint, rot);
 
         if (NetworkHoldSyncHandler != null && Time.time >= nextHoldNetworkSyncTime)
@@ -464,7 +523,12 @@ public class PlayerGrab : MonoBehaviour
         {
             if (body.TryGetComponent(out CarryableProp carry))
             {
-                if (!carry.CanAcceptGrab(maxGrabMass))
+                if (!carry.CanLatch(maxGrabMass))
+                    return;
+            }
+            else if (body.TryGetComponent(out NetworkCarryableProp netCarry))
+            {
+                if (!netCarry.CanLatch(maxGrabMass))
                     return;
             }
             else if (body.mass > maxGrabMass)

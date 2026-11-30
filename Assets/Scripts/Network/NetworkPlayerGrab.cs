@@ -101,7 +101,7 @@ public class NetworkPlayerGrab : NetworkBehaviour
         {
             if (hit.rigidbody.TryGetComponent(out NetworkCarryableProp shared))
             {
-                if (!shared.CanAcceptGrab(grab.MaxGrabMass))
+                if (!shared.CanLatch(grab.MaxGrabMass))
                     return true;
             }
             else if (hit.rigidbody.mass > grab.MaxGrabMass)
@@ -186,6 +186,7 @@ public class NetworkPlayerGrab : NetworkBehaviour
             else if (body.mass > grab.MaxGrabMass)
                 return;
         }
+        // Latch permitido aunque aún no haya lift (mass > maxGrabMass * 1).
 
         if (heldObject != null)
             ForceDrop(Vector3.zero);
