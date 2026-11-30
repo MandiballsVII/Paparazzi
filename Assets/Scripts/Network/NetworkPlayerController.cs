@@ -24,7 +24,10 @@ public class NetworkPlayerController : NetworkBehaviour
     Transform faceIndicator;
 
     [SerializeField]
-    float softPushAcceleration = 14f;
+    float pushForce = 80f;
+
+    [SerializeField]
+    float maxPushMass = 8f;
 
     [SerializeField]
     float maxSoftPushSpeed = 3f;
@@ -377,7 +380,7 @@ public class NetworkPlayerController : NetworkBehaviour
         {
             if (body.isKinematic)
                 return;
-            PlayerSoftPush.SoftPushDynamicBody(body, point, softPushAcceleration, maxSoftPushSpeed);
+            PlayerSoftPush.SoftPushDynamicBody(body, point, pushForce, maxSoftPushSpeed, maxPushMass);
             return;
         }
 
@@ -438,7 +441,7 @@ public class NetworkPlayerController : NetworkBehaviour
         if (target == null || !target.TryGetComponent(out Rigidbody body) || body.isKinematic)
             return;
 
-        PlayerSoftPush.SoftPushDynamicBody(body, fromPoint, softPushAcceleration, maxSoftPushSpeed);
+        PlayerSoftPush.SoftPushDynamicBody(body, fromPoint, pushForce, maxSoftPushSpeed, maxPushMass);
     }
 
     [ServerRpc]

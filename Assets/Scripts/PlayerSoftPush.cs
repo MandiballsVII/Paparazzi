@@ -43,18 +43,24 @@ public static class PlayerSoftPush
                 away = self.transform.forward;
             away.Normalize();
 
-            // Cada owner se empuja a sí mismo → funciona en local y online.
             self.Move(away * step);
         }
     }
 
+    /// <summary>
+    /// Empuje con ForceMode.Force (la masa reduce la aceleración).
+    /// No empuja si mass &gt; maxPushMass.
+    /// </summary>
     public static void SoftPushDynamicBody(
         Rigidbody body,
         Vector3 fromPoint,
-        float acceleration,
-        float maxSpeed)
+        float pushForce,
+        float maxSpeed,
+        float maxPushMass = 8f)
     {
-        if (body == null || body.isKinematic || acceleration <= 0f)
+        if (body == null || body.isKinematic || pushForce <= 0f)
+            return;
+        if (maxPushMass > 0f && body.mass > maxPushMass)
             return;
 
         Vector3 away = body.worldCenterOfMass - fromPoint;
@@ -62,7 +68,7 @@ public static class PlayerSoftPush
             away = Vector3.forward;
         away.Normalize();
 
-        body.AddForce(away * acceleration, ForceMode.Acceleration);
+        body.AddForce(away * pushForce, ForceMode.Force);
 
         Vector3 v = body.linearVelocity;
         float speed = v.magnitude;
@@ -73,9 +79,10 @@ public static class PlayerSoftPush
     public static void SoftPushDynamicsAround(
         Vector3 center,
         float probeRadius,
-        float acceleration,
+        float pushForce,
         float maxSpeed,
-        Rigidbody ignoreBody = null)
+        Rigidbody ignoreBody = null,
+        float maxPushMass = 8f)
     {
         int count = Physics.OverlapSphereNonAlloc(
             center,
@@ -96,7 +103,7 @@ public static class PlayerSoftPush
             if (rb.GetComponentInParent<CharacterController>() != null)
                 continue;
 
-            SoftPushDynamicBody(rb, center, acceleration, maxSpeed);
+            SoftPushDynamicBody(rb, center, pushForce, maxSpeed, maxPushMass);
         }
     }
 }

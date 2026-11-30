@@ -221,6 +221,27 @@ public static class ArenaBuilder
             2.2f,
             new Color(0.55f, 0.3f, 0.8f)
         );
+
+        // Requiere 2 players (maxGrabMass 25 → mass 45).
+        CreateLocalPhysicsBox(
+            parent,
+            new Vector3(0f, 0.75f, 4f),
+            new Vector3(2.2f, 1.2f, 1.1f),
+            45f,
+            new Color(0.45f, 0.28f, 0.18f),
+            "CarryProp_2Players",
+            addCarryable: true
+        );
+        // Requiere 3 players (mass 70).
+        CreateLocalPhysicsBox(
+            parent,
+            new Vector3(-5f, 0.85f, 3f),
+            new Vector3(2.6f, 1.4f, 1.3f),
+            70f,
+            new Color(0.25f, 0.25f, 0.3f),
+            "CarryProp_3Players",
+            addCarryable: true
+        );
     }
 
     public static Material CreateLitMaterial(Color color)
@@ -284,11 +305,13 @@ public static class ArenaBuilder
         Vector3 position,
         Vector3 scale,
         float mass,
-        Color color
+        Color color,
+        string name = "PhysicsBox",
+        bool addCarryable = false
     )
     {
         GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        box.name = "PhysicsBox";
+        box.name = name;
         box.transform.SetParent(parent);
         box.transform.position = position;
         box.transform.localScale = scale;
@@ -300,6 +323,8 @@ public static class ArenaBuilder
         body.collisionDetectionMode = CollisionDetectionMode.Continuous;
         box.AddComponent<PropNavMeshObstacle>();
         box.AddComponent<ImpactNoiseEmitter>();
+        if (addCarryable)
+            box.AddComponent<CarryableProp>();
     }
 
     static void CreateLocalPhysicsSphere(

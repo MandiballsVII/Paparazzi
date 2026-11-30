@@ -17,7 +17,8 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] float gravity = -50f;
     [SerializeField] float mouseSensitivity = 0.12f;
     [SerializeField] float stickSensitivity = 120f;
-    [SerializeField] float softPushAcceleration = 14f;
+    [SerializeField] float pushForce = 80f;
+    [SerializeField] float maxPushMass = 8f;
     [SerializeField] float maxSoftPushSpeed = 3f;
     [SerializeField] float playerSeparateSpeed = 3.5f;
     [SerializeField] Transform cameraPivot;
@@ -262,7 +263,8 @@ public class PlayerMovement : MonoBehaviour
         PlayerSoftPush.SoftPushDynamicBody(
             body,
             hit.point,
-            softPushAcceleration,
-            maxSoftPushSpeed);
+            pushForce,
+            maxSoftPushSpeed,
+            maxPushMass);
     }
 }

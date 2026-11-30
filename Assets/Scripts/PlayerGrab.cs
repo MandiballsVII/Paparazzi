@@ -5,8 +5,7 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Agarre compartido (local, Gym y online).
-/// Cámara libre; el prop se frena con cast/despenetración (estilo Half-Life).
-/// Online: NetworkPlayerGrab engancha handlers y SyncVars.
+/// Cámara libre; prop con cast. Masa limita push/grab/throw; CarryableProp = multi-hold local.
 /// </summary>
 [RequireComponent(typeof(PlayerInput))]
 [DisallowMultipleComponent]
@@ -14,13 +13,25 @@ public class PlayerGrab : MonoBehaviour
 {
     [SerializeField] float grabDistance = 3f;
     [SerializeField] float holdDistance = 1.8f;
+
+    [Header("Mass Limits")]
     [SerializeField]
-    [Tooltip("Impulso al lanzar con Attack (F / West). Interact solo suelta.")]
-    float throwImpulse = 14f;
-    [SerializeField] float maxGrabMass = 25f;
+    [Tooltip("No se puede agarrar solo si mass > esto. Con N holders: mass <= maxGrabMass * N.")]
+    float maxGrabMass = 25f;
+
+    [SerializeField]
+    [Tooltip("No se puede empujar andando si mass > esto.")]
+    float maxPushMass = 8f;
+
+    [SerializeField]
+    [Tooltip("Fuerza de empuje (ForceMode.Force). Objetos pesados aceleran menos.")]
+    float pushForce = 80f;
+
+    [SerializeField]
+    [Tooltip("Impulso al lanzar (ForceMode.Impulse). Más masa = menos velocidad.")]
+    float throwImpulse = 28f;
 
     [Header("Hold Collision")]
-    [SerializeField] float softPushAcceleration = 16f;
     [SerializeField] float maxSoftPushSpeed = 3f;
 
     [SerializeField]
@@ -32,6 +43,7 @@ public class PlayerGrab : MonoBehaviour
     PlayerHealth health;
     Camera playerCamera;
     CharacterController controller;
+    CarryableProp localCarry;
     InputAction grabAction;
     InputAction throwAction;
     bool inputBound;
@@ -49,7 +61,9 @@ public class PlayerGrab : MonoBehaviour
 
     public float GrabDistance => grabDistance;
     public float MaxGrabMass => maxGrabMass;
-    public float SoftPushAcceleration => softPushAcceleration;
+    public float MaxPushMass => maxPushMass;
+    public float PushForce => pushForce;
+    public float SoftPushAcceleration => pushForce;
     public float MaxSoftPushSpeed => maxSoftPushSpeed;
     public bool IsHolding => heldBody != null;
 
@@ -66,16 +80,9 @@ public class PlayerGrab : MonoBehaviour
         }
     }
 
-    /// <summary>Red: raycast ya válido; devolver true si la red consume el grab.</summary>
     public Func<RaycastHit, bool> NetworkGrabHandler { get; set; }
-
-    /// <summary>Red: soltar vía ServerRpc en lugar de Drop local.</summary>
     public Action<Vector3> NetworkDropHandler { get; set; }
-
-    /// <summary>Red: sincronizar pose del hold al servidor.</summary>
     public Action<Vector3, Quaternion> NetworkHoldSyncHandler { get; set; }
-
-    /// <summary>Red: soft-push de rigidbodies con NetworkObject.</summary>
     public Action<Rigidbody, Vector3> SoftPushDynamicHandler { get; set; }
 
     public void ClearNetworkHandlers()
@@ -93,7 +100,13 @@ public class PlayerGrab : MonoBehaviour
             BindInput();
     }
 
-    /// <summary>Hold local: configura física. Hold online: solo tracking (física en servidor).</summary>
+    public Vector3 BuildThrowImpulse()
+    {
+        if (playerCamera == null)
+            return Vector3.zero;
+        return playerCamera.transform.forward * throwImpulse;
+    }
+
     public void AttachHold(Rigidbody body, Collider col, bool configurePhysics)
     {
         if (body == null)
@@ -104,7 +117,22 @@ public class PlayerGrab : MonoBehaviour
 
         heldBody = body;
         heldCollider = col != null ? col : body.GetComponent<Collider>();
-        physicsConfiguredByUs = configurePhysics;
+        localCarry = null;
+        physicsConfiguredByUs = false;
+
+        if (configurePhysics && body.TryGetComponent(out CarryableProp carry))
+        {
+            if (!carry.TryRegister(this, maxGrabMass))
+            {
+                heldBody = null;
+                heldCollider = null;
+                return;
+            }
+
+            localCarry = carry;
+            RefreshIgnoredCollisions();
+            return;
+        }
 
         if (configurePhysics)
         {
@@ -114,6 +142,7 @@ public class PlayerGrab : MonoBehaviour
             body.angularVelocity = Vector3.zero;
             body.useGravity = false;
             body.isKinematic = true;
+            physicsConfiguredByUs = true;
         }
 
         RefreshIgnoredCollisions();
@@ -122,6 +151,16 @@ public class PlayerGrab : MonoBehaviour
     public void ReleaseHold(Vector3 impulse, bool restorePhysics)
     {
         ClearIgnoredCollisions();
+
+        if (localCarry != null)
+        {
+            localCarry.Unregister(this, impulse);
+            localCarry = null;
+            heldBody = null;
+            heldCollider = null;
+            physicsConfiguredByUs = false;
+            return;
+        }
 
         if (heldBody != null && restorePhysics)
         {
@@ -140,7 +179,7 @@ public class PlayerGrab : MonoBehaviour
                 {
                     heldBody.linearVelocity = Vector3.zero;
                     heldBody.angularVelocity = Vector3.zero;
-                    heldBody.AddForce(impulse, ForceMode.VelocityChange);
+                    heldBody.AddForce(impulse, ForceMode.Impulse);
                 }
             }
         }
@@ -176,11 +215,11 @@ public class PlayerGrab : MonoBehaviour
         UnbindInput();
         ClearIgnoredCollisions();
 
-        // Online: la red suelta en OnStopClient / SyncVar. Offline: soltar aquí.
         if (NetworkDropHandler == null && heldBody != null)
-            ReleaseHold(Vector3.zero, restorePhysics: physicsConfiguredByUs);
+            ReleaseHold(Vector3.zero, restorePhysics: physicsConfiguredByUs || localCarry != null);
         else if (heldBody != null && NetworkDropHandler != null)
         {
+            localCarry = null;
             heldBody = null;
             heldCollider = null;
             physicsConfiguredByUs = false;
@@ -194,10 +233,8 @@ public class PlayerGrab : MonoBehaviour
 
         grabAction = playerInput.actions["Interact"];
         grabAction.performed += OnGrabPressed;
-
         throwAction = playerInput.actions["Attack"];
         throwAction.performed += OnThrowPressed;
-
         inputBound = true;
     }
 
@@ -258,10 +295,7 @@ public class PlayerGrab : MonoBehaviour
         if (health != null && health.IsDead)
             return;
 
-        if (playerCamera == null)
-            return;
-
-        DropHeld(playerCamera.transform.forward * throwImpulse);
+        DropHeld(BuildThrowImpulse());
     }
 
     void DropHeld(Vector3 impulse)
@@ -315,7 +349,10 @@ public class PlayerGrab : MonoBehaviour
                 controller.Move(planar);
         }
 
-        ApplyHoldPose(heldBody, holdPoint, rot);
+        if (localCarry != null)
+            localCarry.SubmitHoldPose(this, holdPoint, rot);
+        else
+            ApplyHoldPose(heldBody, holdPoint, rot);
 
         if (NetworkHoldSyncHandler != null && Time.time >= nextHoldNetworkSyncTime)
         {
@@ -355,7 +392,7 @@ public class PlayerGrab : MonoBehaviour
                     continue;
 
                 Rigidbody rb = col.attachedRigidbody;
-                if (rb == null || rb.isKinematic || rb == heldBody)
+                if (rb == null || rb == heldBody)
                     continue;
                 if (rb.GetComponentInParent<CharacterController>() != null)
                     continue;
@@ -369,9 +406,10 @@ public class PlayerGrab : MonoBehaviour
         PlayerSoftPush.SoftPushDynamicsAround(
             holdPos,
             radius + 0.05f,
-            softPushAcceleration,
+            pushForce,
             maxSoftPushSpeed,
-            heldBody);
+            heldBody,
+            maxPushMass);
     }
 
     void SoftPushOtherPlayers(Vector3 holdPos, float objectRadius)
@@ -419,10 +457,19 @@ public class PlayerGrab : MonoBehaviour
             return;
 
         bool isDeadPlayer = body.TryGetComponent(out PlayerHealth targetHealth) && targetHealth.IsDead;
-        if (!isDeadPlayer && body.mass > maxGrabMass)
-            return;
         if (isDeadPlayer && body.gameObject == gameObject)
             return;
+
+        if (!isDeadPlayer)
+        {
+            if (body.TryGetComponent(out CarryableProp carry))
+            {
+                if (!carry.CanAcceptGrab(maxGrabMass))
+                    return;
+            }
+            else if (body.mass > maxGrabMass)
+                return;
+        }
 
         if (NetworkGrabHandler != null)
         {

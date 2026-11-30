@@ -25,6 +25,7 @@ public class GymBootstrap : MonoBehaviour
     readonly List<Transform> spawnPoints = new();
     bool keyboardJoined;
     bool started;
+    bool physicsPropsBuilt;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void AutoCreateIfNeeded()
@@ -50,6 +51,7 @@ public class GymBootstrap : MonoBehaviour
         DisableSceneCameras();
         ResolvePrefab();
         CollectSpawnPoints();
+        EnsurePhysicsProps();
 
         if (networkPlayerPrefab == null)
         {
@@ -96,6 +98,16 @@ public class GymBootstrap : MonoBehaviour
             PlayerPrefabPath
         );
 #endif
+    }
+
+    void EnsurePhysicsProps()
+    {
+        if (physicsPropsBuilt)
+            return;
+
+        physicsPropsBuilt = true;
+        var root = new GameObject("GymPhysicsProps");
+        ArenaBuilder.BuildLocalPhysicsProps(root.transform);
     }
 
     void CollectSpawnPoints()

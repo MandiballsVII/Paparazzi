@@ -1694,7 +1694,8 @@ MonoBehaviour:
   gravity: -50
   mouseSensitivity: 0.12
   stickSensitivity: 350
-  softPushAcceleration: 14
+  pushForce: 80
+  maxPushMass: 8
   maxSoftPushSpeed: 3
   playerSeparateSpeed: 3.5
   cameraPivot: {fileID: 6182681072762561738}
@@ -1716,8 +1717,10 @@ MonoBehaviour:
   cameraPivot: {fileID: 6182681072762561738}
   playerCamera: {fileID: 4841945828787539668}
   faceIndicator: {fileID: 0}
-  softPushAcceleration: 14
+  pushForce: 80
+  maxPushMass: 8
   maxSoftPushSpeed: 3
+  softPushNetworkInterval: 0.05
 --- !u!114 &7744112200334455661
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1732,9 +1735,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerGrab
   grabDistance: 3
   holdDistance: 2.2
-  throwImpulse: 14
   maxGrabMass: 25
-  softPushAcceleration: 16
+  maxPushMass: 8
+  pushForce: 80
+  throwImpulse: 28
   maxSoftPushSpeed: 3
   holdNetworkSyncInterval: 0.05
 --- !u!114 &5523623263787741957

@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// Capa de red del agarre. La mecánica vive en <see cref="PlayerGrab"/>.
+/// Capa de red del agarre. Multi-hold vía <see cref="NetworkCarryableProp"/>.
 /// </summary>
 [RequireComponent(typeof(PlayerInput))]
 [RequireComponent(typeof(PlayerGrab))]
@@ -19,13 +19,13 @@ public class NetworkPlayerGrab : NetworkBehaviour
     bool wasKinematic;
     bool usedGravity;
     bool hooksWired;
+    bool usingSharedCarry;
 
     public bool IsHolding => isHolding.Value;
 
     void Awake()
     {
         EnsureGrab();
-        // Hasta OnStartClient owner: sin input de agarre.
         grab.GrabActive = false;
         grab.ClearNetworkHandlers();
 
@@ -97,10 +97,19 @@ public class NetworkPlayerGrab : NetworkBehaviour
             return true;
 
         bool isDeadPlayer = hit.rigidbody.TryGetComponent(out PlayerHealth targetHealth) && targetHealth.IsDead;
-        if (!isDeadPlayer && hit.rigidbody.mass > grab.MaxGrabMass)
-            return true;
+        if (!isDeadPlayer)
+        {
+            if (hit.rigidbody.TryGetComponent(out NetworkCarryableProp shared))
+            {
+                if (!shared.CanAcceptGrab(grab.MaxGrabMass))
+                    return true;
+            }
+            else if (hit.rigidbody.mass > grab.MaxGrabMass)
+                return true;
+        }
 
-        if (!hit.rigidbody.TryGetComponent(out NetworkObject nob) || !nob.IsSpawned)
+        NetworkObject nob = hit.rigidbody.GetComponentInParent<NetworkObject>();
+        if (nob == null || !nob.IsSpawned)
             return true;
 
         if (nob == NetworkObject)
@@ -115,7 +124,6 @@ public class NetworkPlayerGrab : NetworkBehaviour
         if (body == null)
             return;
 
-        // Proxy cliente a menudo kinematic; el server valida al aplicar.
         NetworkObject nob = body.GetComponentInParent<NetworkObject>();
         if (nob == null || !nob.IsSpawned)
             return;
@@ -166,21 +174,34 @@ public class NetworkPlayerGrab : NetworkBehaviour
             return;
 
         bool isDeadPlayer = target.TryGetComponent(out PlayerHealth targetHealth) && targetHealth.IsDead;
-        if (!isDeadPlayer && body.mass > grab.MaxGrabMass)
-            return;
+        usingSharedCarry = target.TryGetComponent(out NetworkCarryableProp shared);
+
+        if (!isDeadPlayer)
+        {
+            if (usingSharedCarry)
+            {
+                if (!shared.ServerTryAddHolder(NetworkObject, grab.MaxGrabMass))
+                    return;
+            }
+            else if (body.mass > grab.MaxGrabMass)
+                return;
+        }
 
         if (heldObject != null)
             ForceDrop(Vector3.zero);
 
         heldObject = target;
         heldSync.Value = target;
-        wasKinematic = body.isKinematic;
-        usedGravity = body.useGravity;
 
-        body.linearVelocity = Vector3.zero;
-        body.angularVelocity = Vector3.zero;
-        body.useGravity = false;
-        body.isKinematic = true;
+        if (!usingSharedCarry)
+        {
+            wasKinematic = body.isKinematic;
+            usedGravity = body.useGravity;
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.useGravity = false;
+            body.isKinematic = true;
+        }
 
         isHolding.Value = true;
 
@@ -200,7 +221,16 @@ public class NetworkPlayerGrab : NetworkBehaviour
     [ServerRpc]
     void UpdateHoldServerRpc(Vector3 position, Quaternion rotation)
     {
-        if (heldObject == null || !heldObject.TryGetComponent(out Rigidbody body))
+        if (heldObject == null)
+            return;
+
+        if (heldObject.TryGetComponent(out NetworkCarryableProp shared))
+        {
+            shared.ServerSubmitHold(NetworkObject, position, rotation);
+            return;
+        }
+
+        if (!heldObject.TryGetComponent(out Rigidbody body))
             return;
 
         body.MovePosition(position);
@@ -214,38 +244,46 @@ public class NetworkPlayerGrab : NetworkBehaviour
         if (target == null || !target.TryGetComponent(out Rigidbody body) || body.isKinematic)
             return;
 
-        PlayerSoftPush.SoftPushDynamicBody(
-            body,
-            fromPoint,
-            grab != null ? grab.SoftPushAcceleration : 16f,
-            grab != null ? grab.MaxSoftPushSpeed : 3f);
+        float force = grab != null ? grab.PushForce : 80f;
+        float maxSpeed = grab != null ? grab.MaxSoftPushSpeed : 3f;
+        float maxMass = grab != null ? grab.MaxPushMass : 8f;
+        PlayerSoftPush.SoftPushDynamicBody(body, fromPoint, force, maxSpeed, maxMass);
     }
 
     void ForceDrop(Vector3 impulse)
     {
-        if (heldObject != null && heldObject.TryGetComponent(out Rigidbody body))
+        if (heldObject != null)
         {
-            bool revivedPlayer = heldObject.TryGetComponent(out PlayerHealth heldHealth) && !heldHealth.IsDead;
-            if (revivedPlayer)
+            if (heldObject.TryGetComponent(out NetworkCarryableProp shared)
+                && shared.ServerIsHolding(NetworkObject))
             {
-                body.isKinematic = true;
-                body.useGravity = false;
+                shared.ServerRemoveHolder(NetworkObject, impulse);
             }
-            else
+            else if (heldObject.TryGetComponent(out Rigidbody body))
             {
-                body.isKinematic = wasKinematic;
-                body.useGravity = usedGravity;
-
-                if (!body.isKinematic && impulse.sqrMagnitude > 0f)
+                bool revivedPlayer = heldObject.TryGetComponent(out PlayerHealth heldHealth) && !heldHealth.IsDead;
+                if (revivedPlayer)
                 {
-                    body.linearVelocity = Vector3.zero;
-                    body.angularVelocity = Vector3.zero;
-                    body.AddForce(impulse, ForceMode.VelocityChange);
+                    body.isKinematic = true;
+                    body.useGravity = false;
+                }
+                else
+                {
+                    body.isKinematic = wasKinematic;
+                    body.useGravity = usedGravity;
+
+                    if (!body.isKinematic && impulse.sqrMagnitude > 0f)
+                    {
+                        body.linearVelocity = Vector3.zero;
+                        body.angularVelocity = Vector3.zero;
+                        body.AddForce(impulse, ForceMode.Impulse);
+                    }
                 }
             }
         }
 
         heldObject = null;
+        usingSharedCarry = false;
         if (IsServerInitialized)
         {
             heldSync.Value = default;
