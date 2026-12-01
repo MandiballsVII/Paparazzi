@@ -28,6 +28,7 @@ public class PlayerMovement : MonoBehaviour
     PlayerPauseMenu pauseMenu;
     PlayerStance stance;
     PlayerHealth health;
+    PlayerGrab grab;
     InputAction moveAction;
     InputAction lookAction;
     InputAction jumpAction;
@@ -92,6 +93,7 @@ public class PlayerMovement : MonoBehaviour
         TryGetComponent(out pauseMenu);
         TryGetComponent(out stance);
         TryGetComponent(out health);
+        TryGetComponent(out grab);
 
         if (cameraPivot == null)
         {
@@ -229,10 +231,18 @@ public class PlayerMovement : MonoBehaviour
         if (wish.sqrMagnitude > 1f)
             wish.Normalize();
 
+        if (grab == null)
+            TryGetComponent(out grab);
+
         bool crouching = stance != null && stance.IsCrouching;
-        float speed = (!crouching && sprintAction.IsPressed()) ? sprintSpeed : walkSpeed;
-        if (stance != null)
-            speed *= stance.MoveMultiplier;
+        bool encumbered = grab != null && grab.IsEncumbered;
+        bool penalized = crouching || encumbered;
+        float speed = (!penalized && sprintAction.IsPressed()) ? sprintSpeed : walkSpeed;
+        if (penalized)
+        {
+            float mult = stance != null ? stance.CrouchMoveMultiplier : 0.5f;
+            speed *= mult;
+        }
 
         controller.Move(wish * speed * Time.deltaTime);
 

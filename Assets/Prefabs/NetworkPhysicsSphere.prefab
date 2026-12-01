@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 9052798331359035512}
   - component: {fileID: 8397982168465193199}
   - component: {fileID: 1527373204207327896}
+  - component: {fileID: 8607612398000843512}
   m_Layer: 0
   m_Name: NetworkPhysicsSphere
   m_TagString: Untagged
@@ -277,3 +278,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PropNavMeshObstacle
   carveWhileMoving: 1
+--- !u!114 &8607612398000843512
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6556056291800868625}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a2f07379a416eb41ac7f7cfa44fa74d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HoldItemInfo
+  category: 0

@@ -200,6 +200,7 @@ public static class CoopPrototypeSetup
         body.collisionDetectionMode = CollisionDetectionMode.Continuous;
         go.AddComponent<PropNavMeshObstacle>();
         go.AddComponent<ImpactNoiseEmitter>();
+        go.AddComponent<HoldItemInfo>();
         go.AddComponent<NetworkPhysicsProp>();
 
         go.AddComponent<NetworkObject>();

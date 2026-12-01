@@ -73,6 +73,20 @@ public class PlayerGrab : MonoBehaviour
     public float MaxSoftPushSpeed => maxSoftPushSpeed;
     public bool IsHolding => heldBody != null;
 
+    /// <summary>
+    /// Llevando un prop de casa (lift activo): aplica ralentización de movimiento.
+    /// Inventario futuro: HoldItemInfo.InventoryTool → false.
+    /// </summary>
+    public bool IsEncumbered
+    {
+        get
+        {
+            if (heldBody == null || !IsCarryLifting())
+                return false;
+            return HoldItemInfo.AppliesCarrySlowdownFor(heldBody);
+        }
+    }
+
     public bool GrabActive
     {
         get => grabActive;

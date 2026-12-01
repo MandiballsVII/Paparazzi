@@ -69,6 +69,7 @@ public static class CarryMassPrefabsSetup
 
         go.AddComponent<PropNavMeshObstacle>();
         go.AddComponent<ImpactNoiseEmitter>();
+        go.AddComponent<HoldItemInfo>();
         go.AddComponent<CarryableProp>();
         go.AddComponent<NetworkPhysicsProp>();
         go.AddComponent<NetworkCarryableProp>();

@@ -35,6 +35,7 @@ public class PlayerStance : MonoBehaviour
     bool isCrouching;
 
     public bool IsCrouching => isCrouching;
+    public float CrouchMoveMultiplier => crouchMoveMultiplier;
     public float MoveMultiplier => isCrouching ? crouchMoveMultiplier : 1f;
 
     public void Initialize(Transform pivot)

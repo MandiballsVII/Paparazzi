@@ -20,6 +20,7 @@ GameObject:
   - component: {fileID: 5556912427389539487}
   - component: {fileID: 7585509508120955754}
   - component: {fileID: 771653382450212428}
+  - component: {fileID: 7644717073848141805}
   m_Layer: 0
   m_Name: NetworkCarryProp2
   m_TagString: Untagged
@@ -188,6 +189,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0a2bee7b3c196f458372092e7cdcd09, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CarryableProp
+  maxHolders: 4
+  springStrength: 40
+  springDamping: 8
+  maxSpringForce: 120
 --- !u!114 &7212498394661078251
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -275,6 +280,10 @@ MonoBehaviour:
   _componentIndexCache: 255
   _addedNetworkObject: {fileID: 5556912427389539487}
   _networkObjectCache: {fileID: 0}
+  maxHolders: 4
+  springStrength: 40
+  springDamping: 8
+  maxSpringForce: 120
 --- !u!114 &771653382450212428
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -321,3 +330,16 @@ MonoBehaviour:
     X: 0
     Y: 0
     Z: 0
+--- !u!114 &7644717073848141805
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1201208230679041316}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2a2f07379a416eb41ac7f7cfa44fa74d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HoldItemInfo
+  category: 0

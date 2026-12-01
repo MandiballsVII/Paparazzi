@@ -323,6 +323,7 @@ public static class ArenaBuilder
         body.collisionDetectionMode = CollisionDetectionMode.Continuous;
         box.AddComponent<PropNavMeshObstacle>();
         box.AddComponent<ImpactNoiseEmitter>();
+        box.AddComponent<HoldItemInfo>();
         if (addCarryable)
             box.AddComponent<CarryableProp>();
     }
@@ -348,5 +349,6 @@ public static class ArenaBuilder
         body.collisionDetectionMode = CollisionDetectionMode.Continuous;
         sphere.AddComponent<PropNavMeshObstacle>();
         sphere.AddComponent<ImpactNoiseEmitter>();
+        sphere.AddComponent<HoldItemInfo>();
     }
 }
