@@ -35,6 +35,10 @@ public class PlayerGrab : MonoBehaviour
     [SerializeField] float maxSoftPushSpeed = 3f;
 
     [SerializeField]
+    [Tooltip("Si el hold deseado se aleja del prop trabado más que esto, se suelta solo.")]
+    float autoDropSeparation = 1f;
+
+    [SerializeField]
     [Tooltip("Intervalo de sync de pose cuando hay NetworkHoldSyncHandler.")]
     float holdNetworkSyncInterval = 0.05f;
 
@@ -389,9 +393,18 @@ public class PlayerGrab : MonoBehaviour
             RefreshIgnoredCollisions();
 
         Transform cam = playerCamera.transform;
-        Vector3 desired = cam.position + cam.forward * holdDistance;
         Quaternion rot = cam.rotation;
+        float objectRadius = HeldObjectHoldQuery.EstimateRadius(heldCollider);
 
+        // Deseado: delante de la cámara, nunca dentro de la cápsula del portador.
+        Vector3 desired = cam.position + cam.forward * holdDistance;
+        desired = HeldObjectHoldQuery.PushOutsidePlayerCapsule(
+            desired,
+            controller,
+            objectRadius);
+
+        float slopeLimit = controller != null ? controller.slopeLimit : 45f;
+        // Player libre: el prop se frena con cast/paredes; no empujamos al CharacterController.
         Vector3 holdPoint = HeldObjectHoldQuery.ResolveHoldPoint(
             heldCollider,
             heldBody.transform,
@@ -399,13 +412,20 @@ public class PlayerGrab : MonoBehaviour
             cam.position,
             desired,
             rot,
-            out Vector3 correction);
+            out _,
+            slopeLimitDegrees: slopeLimit);
 
-        if (controller != null && correction.sqrMagnitude > 0.0001f)
+        holdPoint = HeldObjectHoldQuery.PushOutsidePlayerCapsule(
+            holdPoint,
+            controller,
+            objectRadius);
+
+        // Prop trabado demasiado lejos del hold ideal → soltar al suelo.
+        if (autoDropSeparation > 0f
+            && (desired - holdPoint).sqrMagnitude > autoDropSeparation * autoDropSeparation)
         {
-            Vector3 planar = new Vector3(correction.x, 0f, correction.z);
-            if (planar.sqrMagnitude > 0.0001f)
-                controller.Move(planar);
+            DropHeld(Vector3.zero);
+            return;
         }
 
         if (localCarry != null)
@@ -419,9 +439,8 @@ public class PlayerGrab : MonoBehaviour
             NetworkHoldSyncHandler.Invoke(holdPoint, rot);
         }
 
-        float radius = HeldObjectHoldQuery.EstimateRadius(heldCollider);
-        SoftPushDynamicsAround(holdPoint, radius);
-        SoftPushOtherPlayers(holdPoint, radius);
+        SoftPushDynamicsAround(holdPoint, objectRadius);
+        SoftPushOtherPlayers(holdPoint, objectRadius);
     }
 
     static void ApplyHoldPose(Rigidbody body, Vector3 position, Quaternion rotation)
