@@ -1536,7 +1536,7 @@ CharacterController:
   m_Height: 1
   m_Radius: 0.25
   m_SlopeLimit: 44
-  m_StepOffset: 0.4
+  m_StepOffset: 0.3
   m_SkinWidth: 0.08
   m_MinMoveDistance: 0.001
   m_Center: {x: 0, y: 0, z: 0}
@@ -1698,6 +1698,19 @@ MonoBehaviour:
   maxPushMass: 8
   maxSoftPushSpeed: 3
   playerSeparateSpeed: 3.5
+  slideAcceleration: 25
+  maxSlideSpeed: 10
+  slideFriction: 8
+  groundProbeDistance: 0.55
+  groundProbeSpread: 0.2
+  minSlideNormalY: 0.25
+  minSteepProbes: 1
+  steepEnterFrames: 5
+  steepExitFrames: 4
+  stairProbeDistance: 0.35
+  stairCrestGrace: 0.2
+  stairAssistSpeed: 7
+  drawGroundProbeGizmos: 1
   cameraPivot: {fileID: 6182681072762561738}
 --- !u!114 &1528214745406039892
 MonoBehaviour:
