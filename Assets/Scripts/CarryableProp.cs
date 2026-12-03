@@ -24,6 +24,35 @@ public class CarryableProp : MonoBehaviour
     [SerializeField] float springDamping = 8f;
     [SerializeField] float maxSpringForce = 120f;
 
+    [Header("Heavy Release")]
+    [SerializeField]
+    [Tooltip("Cuánta velocidad horizontal del spring se conserva al soltar.")]
+    [Range(0f, 1f)]
+    float releaseHorizontalKeep = 0.08f;
+
+    [SerializeField]
+    [Tooltip("Cuánta velocidad hacia arriba se conserva al soltar.")]
+    [Range(0f, 1f)]
+    float releaseUpwardKeep = 0.05f;
+
+    [SerializeField]
+    [Tooltip("Cuánta velocidad hacia abajo se conserva al soltar.")]
+    [Range(0f, 1f)]
+    float releaseDownwardKeep = 1f;
+
+    [SerializeField]
+    [Tooltip("Tope de velocidad residual tras soltar (antes del throw).")]
+    float maxReleaseSpeed = 1.75f;
+
+    [SerializeField]
+    [Tooltip("Escala del impulso de lanzar respecto al throw del player (lanzar ≈ dejar).")]
+    [Range(0f, 1f)]
+    float throwImpulseScale = 0.18f;
+
+    [SerializeField]
+    [Tooltip("Tope del impulso de lanzamiento tras escalar.")]
+    float maxThrowImpulse = 6f;
+
     Rigidbody body;
     readonly Dictionary<PlayerGrab, float> holderCapacity = new();
     readonly List<Sample> samples = new();
@@ -155,6 +184,8 @@ public class CarryableProp : MonoBehaviour
 
         if (wantSolo)
         {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
             body.isKinematic = true;
             body.useGravity = false;
             soloKinematic = true;
@@ -209,17 +240,84 @@ public class CarryableProp : MonoBehaviour
         {
             body.isKinematic = false;
             body.useGravity = true;
-            if (throwImpulse.sqrMagnitude > 0f && holderCapacity.Count == 0)
-            {
-                body.linearVelocity = Vector3.zero;
-                body.angularVelocity = Vector3.zero;
-                body.AddForce(throwImpulse, ForceMode.Impulse);
-            }
+            ApplyHeavyRelease(
+                body,
+                throwImpulse,
+                applyThrow: holderCapacity.Count == 0 && throwImpulse.sqrMagnitude > 0.0001f,
+                releaseHorizontalKeep,
+                releaseUpwardKeep,
+                releaseDownwardKeep,
+                maxReleaseSpeed,
+                throwImpulseScale,
+                maxThrowImpulse);
         }
 
         lifting = false;
         soloKinematic = false;
         samples.Clear();
+    }
+
+    /// <summary>
+    /// Amortigua la velocidad residual del spring (peso) y aplica un throw suave opcional.
+    /// </summary>
+    public static void ApplyHeavyRelease(
+        Rigidbody body,
+        Vector3 throwImpulse,
+        bool applyThrow,
+        float horizontalKeep,
+        float upwardKeep,
+        float downwardKeep,
+        float maxSpeed,
+        float throwScale,
+        float maxThrow)
+    {
+        if (body == null || body.isKinematic)
+            return;
+
+        body.angularVelocity = Vector3.zero;
+
+        Vector3 v = ScaleReleaseVelocity(
+            body.linearVelocity,
+            horizontalKeep,
+            upwardKeep,
+            downwardKeep);
+
+        float cap = Mathf.Max(0f, maxSpeed);
+        if (cap > 0f && v.sqrMagnitude > cap * cap)
+            v = v.normalized * cap;
+
+        body.linearVelocity = v;
+
+        if (!applyThrow)
+            return;
+
+        Vector3 impulse = ScaleReleaseVelocity(
+            throwImpulse * Mathf.Clamp01(throwScale),
+            horizontalKeep,
+            upwardKeep,
+            downwardKeep);
+
+        float maxImp = Mathf.Max(0f, maxThrow);
+        if (maxImp > 0f && impulse.sqrMagnitude > maxImp * maxImp)
+            impulse = impulse.normalized * maxImp;
+
+        if (impulse.sqrMagnitude > 0.0001f)
+            body.AddForce(impulse, ForceMode.Impulse);
+    }
+
+    static Vector3 ScaleReleaseVelocity(
+        Vector3 value,
+        float horizontalKeep,
+        float upwardKeep,
+        float downwardKeep)
+    {
+        value.x *= Mathf.Clamp01(horizontalKeep);
+        value.z *= Mathf.Clamp01(horizontalKeep);
+        if (value.y > 0f)
+            value.y *= Mathf.Clamp01(upwardKeep);
+        else
+            value.y *= Mathf.Clamp01(downwardKeep);
+        return value;
     }
 
     void LateUpdate()

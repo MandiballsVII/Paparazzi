@@ -23,6 +23,14 @@ public class NetworkCarryableProp : NetworkBehaviour
     [SerializeField] float springDamping = 8f;
     [SerializeField] float maxSpringForce = 120f;
 
+    [Header("Heavy Release")]
+    [SerializeField] [Range(0f, 1f)] float releaseHorizontalKeep = 0.08f;
+    [SerializeField] [Range(0f, 1f)] float releaseUpwardKeep = 0.05f;
+    [SerializeField] [Range(0f, 1f)] float releaseDownwardKeep = 1f;
+    [SerializeField] float maxReleaseSpeed = 1.75f;
+    [SerializeField] [Range(0f, 1f)] float throwImpulseScale = 0.18f;
+    [SerializeField] float maxThrowImpulse = 6f;
+
     readonly SyncVar<int> holderCount = new();
     readonly SyncVar<bool> isLifting = new();
 
@@ -144,6 +152,8 @@ public class NetworkCarryableProp : NetworkBehaviour
 
         if (wantSolo)
         {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
             body.isKinematic = true;
             body.useGravity = false;
             soloKinematic = true;
@@ -196,12 +206,16 @@ public class NetworkCarryableProp : NetworkBehaviour
         {
             body.isKinematic = false;
             body.useGravity = true;
-            if (throwImpulse.sqrMagnitude > 0f && holders.Count == 0)
-            {
-                body.linearVelocity = Vector3.zero;
-                body.angularVelocity = Vector3.zero;
-                body.AddForce(throwImpulse, ForceMode.Impulse);
-            }
+            CarryableProp.ApplyHeavyRelease(
+                body,
+                throwImpulse,
+                applyThrow: holders.Count == 0 && throwImpulse.sqrMagnitude > 0.0001f,
+                releaseHorizontalKeep,
+                releaseUpwardKeep,
+                releaseDownwardKeep,
+                maxReleaseSpeed,
+                throwImpulseScale,
+                maxThrowImpulse);
         }
 
         soloKinematic = false;
