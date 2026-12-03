@@ -154,7 +154,43 @@ public static class HeldObjectHoldQuery
         float slopeLimitDegrees = 45f,
         int layerMask = Physics.DefaultRaycastLayers)
     {
+        return ResolveHoldPoint(
+            heldCollider,
+            heldRoot,
+            playerRoot,
+            origin,
+            desiredPosition,
+            worldRotation,
+            out correction,
+            out _,
+            out _,
+            skin,
+            iterations,
+            slopeLimitDegrees,
+            layerMask);
+    }
+
+    /// <summary>
+    /// Igual que ResolveHoldPoint, con flags de cast: pared vs suelo caminable.
+    /// </summary>
+    public static Vector3 ResolveHoldPoint(
+        Collider heldCollider,
+        Transform heldRoot,
+        Transform playerRoot,
+        Vector3 origin,
+        Vector3 desiredPosition,
+        Quaternion worldRotation,
+        out Vector3 correction,
+        out bool hitWall,
+        out bool hitWalkableGround,
+        float skin = 0.01f,
+        int iterations = 4,
+        float slopeLimitDegrees = 45f,
+        int layerMask = Physics.DefaultRaycastLayers)
+    {
         correction = Vector3.zero;
+        hitWall = false;
+        hitWalkableGround = false;
         if (heldCollider == null || heldRoot == null)
             return desiredPosition;
 
@@ -165,11 +201,13 @@ public static class HeldObjectHoldQuery
             radius,
             playerRoot,
             heldRoot,
-            out _,
-            out _,
+            out bool hitObstacle,
+            out hitWalkableGround,
             skin: 0.02f,
             slopeLimitDegrees,
             layerMask);
+
+        hitWall = hitObstacle;
 
         return ResolvePose(
             heldCollider,

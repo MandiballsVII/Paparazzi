@@ -39,6 +39,28 @@ public class PlayerGrab : MonoBehaviour
     float autoDropSeparation = 1f;
 
     [SerializeField]
+    [Min(0.1f)]
+    [Tooltip("Distancia máxima jugador↔prop para mantener el agarre (solo y multi). Más allá → suelta.")]
+    float maxHoldReach = 2.2f;
+
+    [Header("Multi Hold (2+ holders)")]
+    [SerializeField]
+    [Tooltip("Por cada holder extra, multiplica autoDropSeparation (solo multi). 0 = misma distancia que solo.")]
+    float multiAutoDropSlack = 0f;
+
+    [SerializeField]
+    [Tooltip("Pitch máximo hacia abajo del hold en multi (grados). Evita desired contra el suelo.")]
+    float multiHoldMaxPitchDown = 25f;
+
+    [SerializeField]
+    [Tooltip("En multi, no usar autoDropSeparation (desired↔holdPoint). Solo maxHoldReach.")]
+    bool multiSkipSeparationDrop = true;
+
+    [SerializeField]
+    [Tooltip("En multi, maxHoldReach solo en horizontal (ignora dip al mirar abajo).")]
+    bool multiHoldReachHorizontalOnly = true;
+
+    [SerializeField]
     [Tooltip("Intervalo de sync de pose cuando hay NetworkHoldSyncHandler.")]
     float holdNetworkSyncInterval = 0.05f;
 
@@ -270,6 +292,59 @@ public class PlayerGrab : MonoBehaviour
         return true;
     }
 
+    int GetCarryHolderCount()
+    {
+        if (localCarry != null)
+            return localCarry.HolderCount;
+        if (networkCarry != null)
+            return networkCarry.HolderCount;
+        return 1;
+    }
+
+    bool IsBeyondHoldReach(Rigidbody body, Collider col, bool horizontalOnly)
+    {
+        Vector3 from = transform.position;
+        if (controller != null)
+            from = transform.TransformPoint(controller.center);
+
+        Vector3 to;
+        if (col != null)
+            to = col.ClosestPoint(from);
+        else if (body != null)
+            to = body.worldCenterOfMass;
+        else
+            return false;
+
+        Vector3 delta = to - from;
+        if (horizontalOnly)
+            delta.y = 0f;
+
+        float reach = Mathf.Max(0.1f, maxHoldReach);
+        return delta.sqrMagnitude > reach * reach;
+    }
+
+    /// <summary>
+    /// Limita cuánto puede apuntar el hold hacia abajo (solo multi). La cámara sigue libre.
+    /// </summary>
+    static Vector3 ClampHoldAimPitch(Vector3 forward, float maxPitchDownDegrees)
+    {
+        if (forward.sqrMagnitude < 0.0001f)
+            return Vector3.forward;
+
+        float maxDown = Mathf.Max(0f, maxPitchDownDegrees);
+        float minY = -Mathf.Sin(maxDown * Mathf.Deg2Rad);
+        if (forward.y >= minY)
+            return forward.normalized;
+
+        Vector3 flat = new Vector3(forward.x, 0f, forward.z);
+        if (flat.sqrMagnitude < 0.0001f)
+            flat = Vector3.forward;
+        flat.Normalize();
+
+        float horizontal = Mathf.Cos(maxDown * Mathf.Deg2Rad);
+        return (flat * horizontal + Vector3.up * minY).normalized;
+    }
+
     void RefreshMoveLock()
     {
         if (movement == null)
@@ -403,6 +478,17 @@ public class PlayerGrab : MonoBehaviour
         if (heldCollider == null)
             heldBody.TryGetComponent(out heldCollider);
 
+        int holders = GetCarryHolderCount();
+        bool multiHold = holders > 1;
+
+        // Alcance manos: lejos del prop real → soltar (solo y multi).
+        if (maxHoldReach > 0f
+            && IsBeyondHoldReach(heldBody, heldCollider, multiHold && multiHoldReachHorizontalOnly))
+        {
+            DropHeld(Vector3.zero);
+            return;
+        }
+
         if (Time.time >= nextIgnoreRefreshTime)
             RefreshIgnoredCollisions();
 
@@ -410,8 +496,11 @@ public class PlayerGrab : MonoBehaviour
         Quaternion rot = cam.rotation;
         float objectRadius = HeldObjectHoldQuery.EstimateRadius(heldCollider);
 
-        // Deseado: delante de la cámara, nunca dentro de la cápsula del portador.
-        Vector3 desired = cam.position + cam.forward * holdDistance;
+        // Deseado: delante de la cámara. En multi, clamp de pitch para no clavar el target en el suelo.
+        Vector3 holdAim = multiHold
+            ? ClampHoldAimPitch(cam.forward, multiHoldMaxPitchDown)
+            : cam.forward;
+        Vector3 desired = cam.position + holdAim * holdDistance;
         desired = HeldObjectHoldQuery.PushOutsidePlayerCapsule(
             desired,
             controller,
@@ -434,12 +523,19 @@ public class PlayerGrab : MonoBehaviour
             controller,
             objectRadius);
 
-        // Prop trabado demasiado lejos del hold ideal → soltar al suelo.
-        if (autoDropSeparation > 0f
-            && (desired - holdPoint).sqrMagnitude > autoDropSeparation * autoDropSeparation)
+        // Separación desired↔holdPoint: solo en agarre individual.
+        // Multi: el cast enorme pega en el compañero/suelo y falsos-positivos; rige maxHoldReach.
+        if (!multiHold || !multiSkipSeparationDrop)
         {
-            DropHeld(Vector3.zero);
-            return;
+            float dropSep = autoDropSeparation;
+            if (multiHold && multiAutoDropSlack > 0f)
+                dropSep *= 1f + (holders - 1) * multiAutoDropSlack;
+
+            if (dropSep > 0f && (desired - holdPoint).sqrMagnitude > dropSep * dropSep)
+            {
+                DropHeld(Vector3.zero);
+                return;
+            }
         }
 
         if (localCarry != null)
