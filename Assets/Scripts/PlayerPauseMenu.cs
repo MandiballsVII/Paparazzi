@@ -226,6 +226,10 @@ public class PlayerPauseMenu : MonoBehaviour
         if (MatchSessionExit.IsExtractInProgress || !CanSwitchActionMaps())
             return;
 
+        // Antes de congelar el grab: soltar props de mundo (no InventoryTool).
+        if (TryGetComponent(out PlayerGrab grab))
+            grab.DropWorldPropOnPause();
+
         EnsureUi();
         FitRootToCameraViewport();
         isOpen = true;
@@ -234,7 +238,7 @@ public class PlayerPauseMenu : MonoBehaviour
         ShowMainPanel();
 
         playerInput.SwitchCurrentActionMap("UI");
-        // Mantener Pause activo para cerrar con Esc / Start aunque el mapa Player esté off.
+        // Mantener Pause activo para cerrar con Enter / Esc / Start aunque el mapa Player esté off.
         InputAction pause = playerInput.actions.FindAction("Pause", false);
         pause?.Enable();
 

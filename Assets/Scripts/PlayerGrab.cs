@@ -510,6 +510,19 @@ public class PlayerGrab : MonoBehaviour
             ReleaseHold(impulse, restorePhysics: true);
     }
 
+    /// <summary>
+    /// Al abrir pausa: suelta props de mundo (solo/multi/latch). No suelta InventoryTool.
+    /// </summary>
+    public void DropWorldPropOnPause()
+    {
+        if (heldBody == null)
+            return;
+        if (!HoldItemInfo.ShouldDropOnPause(heldBody))
+            return;
+
+        DropHeld(Vector3.zero);
+    }
+
     void LateUpdate()
     {
         if (!grabActive || IsMenuOpen())

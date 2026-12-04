@@ -35,4 +35,16 @@ public class HoldItemInfo : MonoBehaviour
         // Sin componente: asumir prop de mundo (prefabs viejos).
         return true;
     }
+
+    /// <summary>
+    /// Props de mundo (o sin info): soltar al pausar. InventoryTool: mantener en mano.
+    /// </summary>
+    public static bool ShouldDropOnPause(Rigidbody body)
+    {
+        if (body == null)
+            return false;
+        if (body.TryGetComponent(out HoldItemInfo info))
+            return info.Category != HoldItemCategory.InventoryTool;
+        return true;
+    }
 }

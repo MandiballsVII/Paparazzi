@@ -352,7 +352,7 @@
                     "interactions": "",
                     "processors": "",
                     "groups": "Keyboard&Mouse",
-                    "action": "Attack",
+                    "action": "Pause",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },
