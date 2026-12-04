@@ -76,8 +76,10 @@ public class NetworkPlayerGrab : NetworkBehaviour
         grab.NetworkGrabHandler = TryNetworkGrab;
         grab.NetworkDropHandler = impulse => DropServerRpc(impulse);
         grab.NetworkHoldSyncHandler = (pos, rot) => UpdateHoldServerRpc(pos, rot);
+        grab.NetworkRotateSyncHandler = (axis, scrollUnits) => RotateHoldServerRpc(axis, scrollUnits);
         grab.SoftPushDynamicHandler = SoftPushDynamicFromMotor;
         grab.GrabActive = true;
+        grab.RebindActionsForPrivateAsset();
         hooksWired = true;
     }
 
@@ -237,6 +239,17 @@ public class NetworkPlayerGrab : NetworkBehaviour
         body.MovePosition(position);
         body.MoveRotation(rotation);
         body.transform.SetPositionAndRotation(position, rotation);
+    }
+
+    [ServerRpc]
+    void RotateHoldServerRpc(float axis, float scrollUnits)
+    {
+        if (heldObject == null)
+            return;
+        if (!heldObject.TryGetComponent(out NetworkCarryableProp shared))
+            return;
+
+        shared.ServerSubmitRotate(NetworkObject, axis, scrollUnits);
     }
 
     [ServerRpc]

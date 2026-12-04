@@ -246,6 +246,7 @@ public class GymBootstrap : MonoBehaviour
                 grab.ClearNetworkHandlers();
                 grab.GrabActive = true;
                 grab.Initialize(cam);
+                grab.RebindActionsForPrivateAsset();
             }
             if (instance.TryGetComponent(out PlayerPhotoCapture capture))
             {

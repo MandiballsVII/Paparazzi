@@ -153,6 +153,9 @@ public class LocalSplitScreenSession : MonoBehaviour
 
             // PrepareOfflineClone ya inicializa movement/grab/pause/health;
             // reaplicar cámara/viewport y alarm HUD del prefab.
+            if (instance.TryGetComponent(out PlayerGrab grab))
+                grab.RebindActionsForPrivateAsset();
+
             if (instance.TryGetComponent(out PlayerPhotoCapture capture))
             {
                 capture.Initialize(cam);

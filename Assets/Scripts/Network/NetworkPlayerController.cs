@@ -295,6 +295,9 @@ public class NetworkPlayerController : NetworkBehaviour
             movement.MotorActive = true;
         }
 
+        if (TryGetComponent(out PlayerGrab ownerGrab))
+            ownerGrab.RebindActionsForPrivateAsset();
+
         if (TryGetComponent(out PlayerPhotoCapture capture))
         {
             capture.Initialize(playerCamera);

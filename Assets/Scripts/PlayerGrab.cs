@@ -64,6 +64,10 @@ public class PlayerGrab : MonoBehaviour
     [Tooltip("Intervalo de sync de pose cuando hay NetworkHoldSyncHandler.")]
     float holdNetworkSyncInterval = 0.05f;
 
+    [SerializeField]
+    [Tooltip("Intervalo de sync del eje de rotación multi (triggers/rueda).")]
+    float rotateNetworkSyncInterval = 0.05f;
+
     PlayerInput playerInput;
     PlayerPauseMenu pauseMenu;
     PlayerHealth health;
@@ -74,6 +78,7 @@ public class PlayerGrab : MonoBehaviour
     NetworkCarryableProp networkCarry;
     InputAction grabAction;
     InputAction throwAction;
+    InputAction zoomOrRotateAction;
     bool inputBound;
 
     Rigidbody heldBody;
@@ -85,6 +90,7 @@ public class PlayerGrab : MonoBehaviour
     static readonly Collider[] otherPlayerBuffer = new Collider[16];
     float nextIgnoreRefreshTime;
     float nextHoldNetworkSyncTime;
+    float nextRotateNetworkSyncTime;
     bool grabActive = true;
 
     public float GrabDistance => grabDistance;
@@ -125,6 +131,7 @@ public class PlayerGrab : MonoBehaviour
     public Func<RaycastHit, bool> NetworkGrabHandler { get; set; }
     public Action<Vector3> NetworkDropHandler { get; set; }
     public Action<Vector3, Quaternion> NetworkHoldSyncHandler { get; set; }
+    public Action<float, float> NetworkRotateSyncHandler { get; set; }
     public Action<Rigidbody, Vector3> SoftPushDynamicHandler { get; set; }
 
     public void ClearNetworkHandlers()
@@ -132,7 +139,15 @@ public class PlayerGrab : MonoBehaviour
         NetworkGrabHandler = null;
         NetworkDropHandler = null;
         NetworkHoldSyncHandler = null;
+        NetworkRotateSyncHandler = null;
         SoftPushDynamicHandler = null;
+    }
+
+    public void RebindActionsForPrivateAsset()
+    {
+        UnbindInput();
+        if (grabActive && isActiveAndEnabled)
+            BindInput();
     }
 
     public void Initialize(Camera camera)
@@ -375,6 +390,7 @@ public class PlayerGrab : MonoBehaviour
         grabAction.performed += OnGrabPressed;
         throwAction = playerInput.actions["Attack"];
         throwAction.performed += OnThrowPressed;
+        zoomOrRotateAction = playerInput.actions.FindAction("ZoomOrRotate", throwIfNotFound: false);
         inputBound = true;
     }
 
@@ -387,7 +403,55 @@ public class PlayerGrab : MonoBehaviour
             grabAction.performed -= OnGrabPressed;
         if (throwAction != null)
             throwAction.performed -= OnThrowPressed;
+        zoomOrRotateAction = null;
         inputBound = false;
+    }
+
+    void ReadMultiRotateCommand(out float axis, out float scrollUnits)
+    {
+        axis = 0f;
+        scrollUnits = 0f;
+
+        bool usingMouse = playerInput != null
+                          && (playerInput.currentControlScheme == "Keyboard&Mouse"
+                              || (playerInput.currentControlScheme != null
+                                  && playerInput.currentControlScheme.IndexOf("Mouse", StringComparison.Ordinal) >= 0));
+
+        if (usingMouse)
+        {
+            if (Mouse.current == null)
+                return;
+
+            float scroll = Mouse.current.scroll.ReadValue().y;
+            if (Mathf.Abs(scroll) < 0.0001f)
+                return;
+
+            // Old/new Input System: a veces 120 por notch, a veces ~1.
+            scrollUnits = Mathf.Abs(scroll) > 1.5f ? scroll / 120f : scroll;
+            return;
+        }
+
+        if (zoomOrRotateAction != null)
+            axis = Mathf.Clamp(zoomOrRotateAction.ReadValue<float>(), -1f, 1f);
+    }
+
+    void SubmitMultiRotateInput()
+    {
+        ReadMultiRotateCommand(out float axis, out float scrollUnits);
+
+        if (localCarry != null)
+            localCarry.SubmitRotateInput(this, axis, scrollUnits);
+
+        if (NetworkRotateSyncHandler == null)
+            return;
+
+        // Scroll: inmediato. Eje (incl. 0): a intervalo para soltar prioridad en servidor.
+        bool hasScroll = Mathf.Abs(scrollUnits) > 0.0001f;
+        if (!hasScroll && Time.time < nextRotateNetworkSyncTime)
+            return;
+
+        nextRotateNetworkSyncTime = Time.time + rotateNetworkSyncInterval;
+        NetworkRotateSyncHandler.Invoke(axis, scrollUnits);
     }
 
     bool IsMenuOpen()
@@ -548,6 +612,9 @@ public class PlayerGrab : MonoBehaviour
             nextHoldNetworkSyncTime = Time.time + holdNetworkSyncInterval;
             NetworkHoldSyncHandler.Invoke(holdPoint, rot);
         }
+
+        if (multiHold)
+            SubmitMultiRotateInput();
 
         SoftPushDynamicsAround(holdPoint, objectRadius);
         SoftPushOtherPlayers(holdPoint, objectRadius);

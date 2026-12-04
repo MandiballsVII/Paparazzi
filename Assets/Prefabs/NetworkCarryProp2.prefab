@@ -193,6 +193,16 @@ MonoBehaviour:
   springStrength: 40
   springDamping: 8
   maxSpringForce: 120
+  multiYawSpeed: 45
+  multiYawDeadzone: 0.08
+  multiYawScrollDegrees: 5
+  freezePitchRollWhileMulti: 1
+  releaseHorizontalKeep: 0.08
+  releaseUpwardKeep: 0.05
+  releaseDownwardKeep: 1
+  maxReleaseSpeed: 1.75
+  throwImpulseScale: 0.18
+  maxThrowImpulse: 6
 --- !u!114 &7212498394661078251
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -205,9 +215,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e26e7f8ceebea0246af23bf2b60b2120, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkPhysicsProp
-  _componentIndexCache: 255
+  _componentIndexCache: 0
   _addedNetworkObject: {fileID: 5556912427389539487}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 5556912427389539487}
 --- !u!114 &5556912427389539487
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -238,22 +248,25 @@ MonoBehaviour:
   _spectatorInterpolation: 2
   _enableTeleport: 0
   _teleportThreshold: 1
-  <PrefabId>k__BackingField: 65535
+  <PrefabId>k__BackingField: 13
   <SpawnableCollectionId>k__BackingField: 0
   <AssetPathHash>k__BackingField: 12901074481129279841
   SceneId: 0
   SerializedTransformProperties:
     Position: {x: 0, y: 0, z: 0}
-    Rotation: {x: 0, y: 0, z: 0, w: 0}
-    Scale: {x: 0, y: 0, z: 0}
-    IsValid: 0
+    Rotation: {x: 0, y: 0, z: 0, w: 1}
+    Scale: {x: 2.2, y: 1.2, z: 1.1}
+    IsValid: 1
   <IsNested>k__BackingField: 0
   WasActiveDuringEdit: 0
   WasActiveDuringEdit_Set1: 1
   <ComponentIndex>k__BackingField: 0
   <PredictedSpawn>k__BackingField: {fileID: 0}
   <PredictedOwner>k__BackingField: {fileID: 0}
-  NetworkBehaviours: []
+  NetworkBehaviours:
+  - {fileID: 7212498394661078251}
+  - {fileID: 7585509508120955754}
+  - {fileID: 771653382450212428}
   InitializedParentNetworkBehaviour: {fileID: 0}
   InitializedNestedNetworkObjects: []
   RuntimeParentNetworkBehaviour: {fileID: 0}
@@ -264,7 +277,7 @@ MonoBehaviour:
   _initializeOrder: 0
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
-  _initializedTimestamp: 0
+  _initializedTimestamp: -8584051995993639688
 --- !u!114 &7585509508120955754
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -277,13 +290,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8368ff339fc9d624b818d76d11b19eda, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkCarryableProp
-  _componentIndexCache: 255
+  _componentIndexCache: 1
   _addedNetworkObject: {fileID: 5556912427389539487}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 5556912427389539487}
   maxHolders: 4
   springStrength: 40
   springDamping: 8
   maxSpringForce: 120
+  multiYawSpeed: 90
+  multiYawDeadzone: 0.08
+  multiYawScrollDegrees: 10
+  freezePitchRollWhileMulti: 1
+  releaseHorizontalKeep: 0.08
+  releaseUpwardKeep: 0.05
+  releaseDownwardKeep: 1
+  maxReleaseSpeed: 1.75
+  throwImpulseScale: 0.18
+  maxThrowImpulse: 6
 --- !u!114 &771653382450212428
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -296,9 +319,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a2836e36774ca1c4bbbee976e17b649c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: FishNet.Runtime::FishNet.Component.Transforming.NetworkTransform
-  _componentIndexCache: 255
+  _componentIndexCache: 2
   _addedNetworkObject: {fileID: 5556912427389539487}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 5556912427389539487}
   _componentConfiguration: 2
   _synchronizeParent: 0
   _packing:

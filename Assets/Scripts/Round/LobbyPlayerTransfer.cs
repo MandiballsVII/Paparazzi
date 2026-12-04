@@ -256,6 +256,7 @@ public static class LobbyPlayerTransfer
                 grab.GrabActive = true;
                 if (cam != null)
                     grab.Initialize(cam);
+                grab.RebindActionsForPrivateAsset();
             }
 
             if (go.TryGetComponent(out PlayerPhotoCapture capture) && cam != null)

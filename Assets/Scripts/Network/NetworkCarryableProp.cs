@@ -23,6 +23,12 @@ public class NetworkCarryableProp : NetworkBehaviour
     [SerializeField] float springDamping = 8f;
     [SerializeField] float maxSpringForce = 120f;
 
+    [Header("Multi Yaw (input)")]
+    [SerializeField] float multiYawSpeed = 90f;
+    [SerializeField] float multiYawDeadzone = 0.08f;
+    [SerializeField] float multiYawScrollDegrees = 10f;
+    [SerializeField] bool freezePitchRollWhileMulti = true;
+
     [Header("Heavy Release")]
     [SerializeField] [Range(0f, 1f)] float releaseHorizontalKeep = 0.08f;
     [SerializeField] [Range(0f, 1f)] float releaseUpwardKeep = 0.05f;
@@ -38,7 +44,11 @@ public class NetworkCarryableProp : NetworkBehaviour
     readonly Dictionary<int, float> holderCapacity = new(); // ObjectId -> maxGrabMass
     readonly List<NetworkObject> holders = new();
     readonly Dictionary<int, HoldSample> samples = new();
+    readonly Dictionary<int, float> rotateAxisByHolder = new();
+    readonly Dictionary<int, float> rotateImpulseByHolder = new();
     bool soloKinematic;
+    RigidbodyConstraints constraintsBeforeMulti;
+    bool multiConstraintsApplied;
 
     public int HolderCount => IsSpawned ? holderCount.Value : holders.Count;
     public bool IsLifting => IsSpawned ? isLifting.Value : false;
@@ -81,6 +91,8 @@ public class NetworkCarryableProp : NetworkBehaviour
 
         holders.Add(holder);
         holderCapacity[holder.ObjectId] = maxGrabMassPerPlayer;
+        rotateAxisByHolder[holder.ObjectId] = 0f;
+        rotateImpulseByHolder[holder.ObjectId] = 0f;
         holderCount.Value = holders.Count;
         RefreshLiftState();
         return true;
@@ -95,6 +107,8 @@ public class NetworkCarryableProp : NetworkBehaviour
         holders.Remove(holder);
         holderCapacity.Remove(id);
         samples.Remove(id);
+        rotateAxisByHolder.Remove(id);
+        rotateImpulseByHolder.Remove(id);
         holderCount.Value = holders.Count;
 
         if (holders.Count == 0)
@@ -120,6 +134,22 @@ public class NetworkCarryableProp : NetworkBehaviour
             rotation = rotation,
             valid = true
         };
+    }
+
+    public void ServerSubmitRotate(NetworkObject holder, float axis, float scrollUnits)
+    {
+        if (!IsServerInitialized || holder == null || !holders.Contains(holder))
+            return;
+        if (!isLifting.Value || holders.Count < 2)
+            return;
+
+        int id = holder.ObjectId;
+        rotateAxisByHolder[id] = Mathf.Clamp(axis, -1f, 1f);
+        if (Mathf.Abs(scrollUnits) > 0.0001f)
+        {
+            rotateImpulseByHolder.TryGetValue(id, out float pending);
+            rotateImpulseByHolder[id] = pending + scrollUnits * multiYawScrollDegrees;
+        }
     }
 
     public bool ServerIsHolding(NetworkObject holder)
@@ -152,8 +182,13 @@ public class NetworkCarryableProp : NetworkBehaviour
 
         if (wantSolo)
         {
-            body.linearVelocity = Vector3.zero;
-            body.angularVelocity = Vector3.zero;
+            RestoreMultiRotationConstraints();
+            if (!body.isKinematic)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
+
             body.isKinematic = true;
             body.useGravity = false;
             soloKinematic = true;
@@ -162,7 +197,10 @@ public class NetworkCarryableProp : NetworkBehaviour
         {
             body.isKinematic = false;
             body.useGravity = true;
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
             soloKinematic = false;
+            ApplyMultiYawConstraints();
         }
     }
 
@@ -172,8 +210,11 @@ public class NetworkCarryableProp : NetworkBehaviour
             return;
 
         soloKinematic = holders.Count == 1;
-        body.linearVelocity = Vector3.zero;
-        body.angularVelocity = Vector3.zero;
+        if (!body.isKinematic)
+        {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+        }
 
         if (soloKinematic)
         {
@@ -184,6 +225,9 @@ public class NetworkCarryableProp : NetworkBehaviour
         {
             body.useGravity = true;
             body.isKinematic = false;
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            ApplyMultiYawConstraints();
         }
     }
 
@@ -193,8 +237,12 @@ public class NetworkCarryableProp : NetworkBehaviour
         {
             soloKinematic = false;
             samples.Clear();
+            rotateAxisByHolder.Clear();
+            rotateImpulseByHolder.Clear();
             return;
         }
+
+        RestoreMultiRotationConstraints();
 
         bool revivedPlayer = TryGetComponent(out PlayerHealth health) && !health.IsDead;
         if (revivedPlayer)
@@ -220,6 +268,72 @@ public class NetworkCarryableProp : NetworkBehaviour
 
         soloKinematic = false;
         samples.Clear();
+        rotateAxisByHolder.Clear();
+        rotateImpulseByHolder.Clear();
+    }
+
+    void ApplyMultiYawConstraints()
+    {
+        if (body == null || !freezePitchRollWhileMulti || multiConstraintsApplied)
+            return;
+
+        constraintsBeforeMulti = body.constraints;
+        body.constraints = constraintsBeforeMulti
+                           | RigidbodyConstraints.FreezeRotationX
+                           | RigidbodyConstraints.FreezeRotationZ;
+        multiConstraintsApplied = true;
+    }
+
+    void RestoreMultiRotationConstraints()
+    {
+        if (body == null || !multiConstraintsApplied)
+            return;
+
+        body.constraints = constraintsBeforeMulti;
+        multiConstraintsApplied = false;
+    }
+
+    float ResolveRotateDegrees(float deltaTime)
+    {
+        float degrees = 0f;
+        for (int i = 0; i < holders.Count; i++)
+        {
+            NetworkObject holder = holders[i];
+            if (holder == null)
+                continue;
+
+            int id = holder.ObjectId;
+            rotateAxisByHolder.TryGetValue(id, out float axis);
+            rotateImpulseByHolder.TryGetValue(id, out float impulse);
+            bool hasAxis = Mathf.Abs(axis) > multiYawDeadzone;
+            bool hasImpulse = Mathf.Abs(impulse) > 0.0001f;
+            if (!hasAxis && !hasImpulse)
+                continue;
+
+            if (hasAxis)
+                degrees += axis * multiYawSpeed * deltaTime;
+            if (hasImpulse)
+            {
+                degrees += impulse;
+                rotateImpulseByHolder[id] = 0f;
+            }
+
+            return degrees;
+        }
+
+        return 0f;
+    }
+
+    void ApplyResolvedYaw(float deltaTime)
+    {
+        if (body == null || body.isKinematic)
+            return;
+
+        float degrees = ResolveRotateDegrees(deltaTime);
+        if (Mathf.Abs(degrees) < 0.0001f)
+            return;
+
+        body.MoveRotation(Quaternion.Euler(0f, degrees, 0f) * body.rotation);
     }
 
     void FixedUpdate()
@@ -262,6 +376,8 @@ public class NetworkCarryableProp : NetworkBehaviour
 
         if (count > 0)
             body.AddForce(forceSum, ForceMode.Acceleration);
+
+        ApplyResolvedYaw(Time.fixedDeltaTime);
     }
 
     public override void OnStopServer()
@@ -270,6 +386,8 @@ public class NetworkCarryableProp : NetworkBehaviour
         holders.Clear();
         holderCapacity.Clear();
         samples.Clear();
+        rotateAxisByHolder.Clear();
+        rotateImpulseByHolder.Clear();
         holderCount.Value = 0;
         if (isLifting.Value)
             EndLift(Vector3.zero);

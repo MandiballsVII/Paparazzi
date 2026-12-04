@@ -24,6 +24,20 @@ public class CarryableProp : MonoBehaviour
     [SerializeField] float springDamping = 8f;
     [SerializeField] float maxSpringForce = 120f;
 
+    [Header("Multi Yaw (input)")]
+    [SerializeField]
+    [Tooltip("Grados/segundo a trigger o eje a fondo.")]
+    float multiYawSpeed = 90f;
+    [SerializeField]
+    [Tooltip("Deadzone del eje gradual (triggers).")]
+    float multiYawDeadzone = 0.08f;
+    [SerializeField]
+    [Tooltip("Grados por unidad de scroll (rueda).")]
+    float multiYawScrollDegrees = 10f;
+    [SerializeField]
+    [Tooltip("Congela pitch/roll en multi para girar solo en Y.")]
+    bool freezePitchRollWhileMulti = true;
+
     [Header("Heavy Release")]
     [SerializeField]
     [Tooltip("Cuánta velocidad horizontal del spring se conserva al soltar.")]
@@ -55,9 +69,14 @@ public class CarryableProp : MonoBehaviour
 
     Rigidbody body;
     readonly Dictionary<PlayerGrab, float> holderCapacity = new();
+    readonly List<PlayerGrab> holdersOrdered = new();
+    readonly Dictionary<PlayerGrab, float> rotateAxisByHolder = new();
+    readonly Dictionary<PlayerGrab, float> rotateImpulseByHolder = new();
     readonly List<Sample> samples = new();
     bool lifting;
     bool soloKinematic;
+    RigidbodyConstraints constraintsBeforeMulti;
+    bool multiConstraintsApplied;
 
     public int HolderCount => holderCapacity.Count;
     public float Mass => body != null ? body.mass : 0f;
@@ -110,7 +129,12 @@ public class CarryableProp : MonoBehaviour
         if (grab == null || !CanLatch(maxGrabMassPerPlayer))
             return false;
 
+        if (!holderCapacity.ContainsKey(grab))
+            holdersOrdered.Add(grab);
+
         holderCapacity[grab] = maxGrabMassPerPlayer;
+        rotateAxisByHolder[grab] = 0f;
+        rotateImpulseByHolder[grab] = 0f;
         RefreshLiftState();
         return true;
     }
@@ -121,6 +145,9 @@ public class CarryableProp : MonoBehaviour
             return;
 
         holderCapacity.Remove(grab);
+        holdersOrdered.Remove(grab);
+        rotateAxisByHolder.Remove(grab);
+        rotateImpulseByHolder.Remove(grab);
         for (int i = samples.Count - 1; i >= 0; i--)
         {
             if (samples[i].grab == grab)
@@ -134,6 +161,23 @@ public class CarryableProp : MonoBehaviour
         }
 
         RefreshLiftState();
+    }
+
+    /// <summary>
+    /// Eje gradual (-1..1, LT/RT) + impulso de scroll en grados (se consume en FixedUpdate).
+    /// Preferencia: el primer holder con input gana; si no mueve, el siguiente puede.
+    /// </summary>
+    public void SubmitRotateInput(PlayerGrab grab, float axis, float scrollUnits = 0f)
+    {
+        if (grab == null || !holderCapacity.ContainsKey(grab) || !lifting)
+            return;
+
+        rotateAxisByHolder[grab] = Mathf.Clamp(axis, -1f, 1f);
+        if (Mathf.Abs(scrollUnits) > 0.0001f)
+        {
+            rotateImpulseByHolder.TryGetValue(grab, out float pending);
+            rotateImpulseByHolder[grab] = pending + scrollUnits * multiYawScrollDegrees;
+        }
     }
 
     public void SubmitHoldPose(PlayerGrab grab, Vector3 position, Quaternion rotation)
@@ -184,8 +228,13 @@ public class CarryableProp : MonoBehaviour
 
         if (wantSolo)
         {
-            body.linearVelocity = Vector3.zero;
-            body.angularVelocity = Vector3.zero;
+            RestoreMultiRotationConstraints();
+            if (!body.isKinematic)
+            {
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
+
             body.isKinematic = true;
             body.useGravity = false;
             soloKinematic = true;
@@ -194,7 +243,10 @@ public class CarryableProp : MonoBehaviour
         {
             body.isKinematic = false;
             body.useGravity = true;
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
             soloKinematic = false;
+            ApplyMultiYawConstraints();
         }
     }
 
@@ -205,8 +257,11 @@ public class CarryableProp : MonoBehaviour
 
         lifting = true;
         soloKinematic = holderCapacity.Count == 1;
-        body.linearVelocity = Vector3.zero;
-        body.angularVelocity = Vector3.zero;
+        if (!body.isKinematic)
+        {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+        }
 
         if (soloKinematic)
         {
@@ -217,6 +272,9 @@ public class CarryableProp : MonoBehaviour
         {
             body.useGravity = true;
             body.isKinematic = false;
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            ApplyMultiYawConstraints();
         }
     }
 
@@ -227,8 +285,12 @@ public class CarryableProp : MonoBehaviour
             lifting = false;
             soloKinematic = false;
             samples.Clear();
+            rotateAxisByHolder.Clear();
+            rotateImpulseByHolder.Clear();
             return;
         }
+
+        RestoreMultiRotationConstraints();
 
         bool revivedPlayer = TryGetComponent(out PlayerHealth health) && !health.IsDead;
         if (revivedPlayer)
@@ -255,6 +317,73 @@ public class CarryableProp : MonoBehaviour
         lifting = false;
         soloKinematic = false;
         samples.Clear();
+        rotateAxisByHolder.Clear();
+        rotateImpulseByHolder.Clear();
+    }
+
+    void ApplyMultiYawConstraints()
+    {
+        if (body == null || !freezePitchRollWhileMulti || multiConstraintsApplied)
+            return;
+
+        constraintsBeforeMulti = body.constraints;
+        body.constraints = constraintsBeforeMulti
+                           | RigidbodyConstraints.FreezeRotationX
+                           | RigidbodyConstraints.FreezeRotationZ;
+        multiConstraintsApplied = true;
+    }
+
+    void RestoreMultiRotationConstraints()
+    {
+        if (body == null || !multiConstraintsApplied)
+            return;
+
+        body.constraints = constraintsBeforeMulti;
+        multiConstraintsApplied = false;
+    }
+
+    float ResolveRotateDegrees(float deltaTime)
+    {
+        float degrees = 0f;
+        for (int i = 0; i < holdersOrdered.Count; i++)
+        {
+            PlayerGrab grab = holdersOrdered[i];
+            if (grab == null)
+                continue;
+
+            rotateAxisByHolder.TryGetValue(grab, out float axis);
+            rotateImpulseByHolder.TryGetValue(grab, out float impulse);
+            bool hasAxis = Mathf.Abs(axis) > multiYawDeadzone;
+            bool hasImpulse = Mathf.Abs(impulse) > 0.0001f;
+            if (!hasAxis && !hasImpulse)
+                continue;
+
+            if (hasAxis)
+                degrees += axis * multiYawSpeed * deltaTime;
+            if (hasImpulse)
+            {
+                degrees += impulse;
+                rotateImpulseByHolder[grab] = 0f;
+            }
+
+            // Primer holder con input manda; el resto se ignora este tick.
+            return degrees;
+        }
+
+        return 0f;
+    }
+
+    void ApplyResolvedYaw(float deltaTime)
+    {
+        if (body == null || body.isKinematic)
+            return;
+
+        float degrees = ResolveRotateDegrees(deltaTime);
+        if (Mathf.Abs(degrees) < 0.0001f)
+            return;
+
+        Quaternion delta = Quaternion.Euler(0f, degrees, 0f);
+        body.MoveRotation(delta * body.rotation);
     }
 
     /// <summary>
@@ -367,11 +496,16 @@ public class CarryableProp : MonoBehaviour
 
         if (count > 0)
             body.AddForce(forceSum, ForceMode.Acceleration);
+
+        ApplyResolvedYaw(Time.fixedDeltaTime);
     }
 
     void OnDisable()
     {
         holderCapacity.Clear();
+        holdersOrdered.Clear();
+        rotateAxisByHolder.Clear();
+        rotateImpulseByHolder.Clear();
         samples.Clear();
         if (lifting)
             EndLift(Vector3.zero);
