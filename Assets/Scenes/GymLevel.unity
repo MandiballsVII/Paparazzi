@@ -31837,6 +31837,56 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1633799341
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1633799343}
+  - component: {fileID: 1633799342}
+  m_Layer: 0
+  m_Name: GymBootstrap
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1633799342
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1633799341}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ebc0aea7d11f62242ba6a02f63105213, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GymBootstrap
+  networkPlayerPrefab: {fileID: 9006363252777286974, guid: d8c225f00c630d449ad0a2b56898d99d, type: 3}
+  physicsBoxPrefab: {fileID: 7245750413874669816, guid: 13c03c5181a6dd640956f46907c3e3dd, type: 3}
+  physicsSpherePrefab: {fileID: 6556056291800868625, guid: 267bf72a7e5c1b34d9ab090ecdc3eb4b, type: 3}
+  carryProp2Prefab: {fileID: 1201208230679041316, guid: c7ec839e9b4a1614db45c89c1a221e20, type: 3}
+  carryProp3Prefab: {fileID: 8542366012143284096, guid: 9f1051626fa71384e927cd68bc19c36b, type: 3}
+  spawnPointsRoot: {fileID: 2185150}
+--- !u!4 &1633799343
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1633799341}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1729254699
 GameObject:
   m_ObjectHideFlags: 0
@@ -48644,3 +48694,4 @@ SceneRoots:
   - {fileID: 1784763026}
   - {fileID: 428958483}
   - {fileID: 1476913253}
+  - {fileID: 1633799343}

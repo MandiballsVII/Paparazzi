@@ -1600,7 +1600,7 @@ MonoBehaviour:
   _spectatorInterpolation: 2
   _enableTeleport: 0
   _teleportThreshold: 1
-  <PrefabId>k__BackingField: 4
+  <PrefabId>k__BackingField: 7
   <SpawnableCollectionId>k__BackingField: 0
   <AssetPathHash>k__BackingField: 7546185499422805567
   SceneId: 0
@@ -1619,6 +1619,8 @@ MonoBehaviour:
   - {fileID: 7777404989258011188}
   - {fileID: 1528214745406039892}
   - {fileID: 5523623263787741957}
+  - {fileID: 5495079830647312689}
+  - {fileID: 4155400625026150256}
   InitializedParentNetworkBehaviour: {fileID: 0}
   InitializedNestedNetworkObjects: []
   RuntimeParentNetworkBehaviour: {fileID: 0}
@@ -1629,7 +1631,7 @@ MonoBehaviour:
   _initializeOrder: 0
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
-  _initializedTimestamp: -8584067491144891398
+  _initializedTimestamp: -8584051991822284461
 --- !u!114 &7777404989258011188
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1754,7 +1756,13 @@ MonoBehaviour:
   throwImpulse: 28
   maxSoftPushSpeed: 3
   autoDropSeparation: 1.5
+  maxHoldReach: 2.2
+  multiAutoDropSlack: 0
+  multiHoldMaxPitchDown: 25
+  multiSkipSeparationDrop: 1
+  multiHoldReachHorizontalOnly: 1
   holdNetworkSyncInterval: 0.05
+  rotateNetworkSyncInterval: 0.05
 --- !u!114 &5523623263787741957
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1782,9 +1790,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 75aa72d4e69a2294caf3e1819be428fa, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PhotoEconomyReporter
-  _componentIndexCache: 255
+  _componentIndexCache: 3
   _addedNetworkObject: {fileID: 5519255930859113086}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 5519255930859113086}
 --- !u!114 &8435118120548027417
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1849,6 +1857,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: adb1b5f657e20204ab58664b28e8e2b7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NetworkPlayerHealth
-  _componentIndexCache: 255
+  _componentIndexCache: 4
   _addedNetworkObject: {fileID: 5519255930859113086}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 5519255930859113086}

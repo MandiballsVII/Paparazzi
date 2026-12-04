@@ -15,6 +15,18 @@ public class LocalSplitScreenSession : MonoBehaviour
     [SerializeField]
     GameObject networkPlayerPrefab;
 
+    [SerializeField]
+    GameObject physicsBoxPrefab;
+
+    [SerializeField]
+    GameObject physicsSpherePrefab;
+
+    [SerializeField]
+    GameObject carryProp2Prefab;
+
+    [SerializeField]
+    GameObject carryProp3Prefab;
+
     readonly List<PlayerInput> players = new List<PlayerInput>();
     readonly HashSet<InputDevice> claimedDevices = new HashSet<InputDevice>();
     bool keyboardJoined;
@@ -41,7 +53,12 @@ public class LocalSplitScreenSession : MonoBehaviour
         EnsureNetworkPlayerPrefab();
 
         var propsRoot = new GameObject("PhysicsProps");
-        ArenaBuilder.BuildLocalPhysicsProps(propsRoot.transform);
+        ArenaBuilder.BuildLocalPhysicsProps(
+            propsRoot.transform,
+            physicsBoxPrefab,
+            physicsSpherePrefab,
+            carryProp2Prefab,
+            carryProp3Prefab);
 
         if (Keyboard.current != null && Mouse.current != null)
             TryJoinKeyboardMouse();

@@ -18,6 +18,18 @@ public class GymBootstrap : MonoBehaviour
     GameObject networkPlayerPrefab;
 
     [SerializeField]
+    GameObject physicsBoxPrefab;
+
+    [SerializeField]
+    GameObject physicsSpherePrefab;
+
+    [SerializeField]
+    GameObject carryProp2Prefab;
+
+    [SerializeField]
+    GameObject carryProp3Prefab;
+
+    [SerializeField]
     Transform spawnPointsRoot;
 
     readonly List<PlayerInput> players = new();
@@ -107,7 +119,12 @@ public class GymBootstrap : MonoBehaviour
 
         physicsPropsBuilt = true;
         var root = new GameObject("GymPhysicsProps");
-        ArenaBuilder.BuildLocalPhysicsProps(root.transform);
+        ArenaBuilder.BuildLocalPhysicsProps(
+            root.transform,
+            physicsBoxPrefab,
+            physicsSpherePrefab,
+            carryProp2Prefab,
+            carryProp3Prefab);
     }
 
     void CollectSpawnPoints()

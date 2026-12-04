@@ -53,6 +53,31 @@ public class NetworkCarryableProp : NetworkBehaviour
     public int HolderCount => IsSpawned ? holderCount.Value : holders.Count;
     public bool IsLifting => IsSpawned ? isLifting.Value : false;
 
+    /// <summary>
+    /// Copia springs/yaw/release al CarryableProp local (instancia offline del mismo prefab).
+    /// </summary>
+    public void CopyTuningTo(CarryableProp local)
+    {
+        if (local == null)
+            return;
+
+        local.ApplySharedTuning(
+            maxHolders,
+            springStrength,
+            springDamping,
+            maxSpringForce,
+            multiYawSpeed,
+            multiYawDeadzone,
+            multiYawScrollDegrees,
+            freezePitchRollWhileMulti,
+            releaseHorizontalKeep,
+            releaseUpwardKeep,
+            releaseDownwardKeep,
+            maxReleaseSpeed,
+            throwImpulseScale,
+            maxThrowImpulse);
+    }
+
     void Awake()
     {
         TryGetComponent(out body);

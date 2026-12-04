@@ -193,9 +193,9 @@ MonoBehaviour:
   springStrength: 40
   springDamping: 8
   maxSpringForce: 120
-  multiYawSpeed: 45
+  multiYawSpeed: 25
   multiYawDeadzone: 0.08
-  multiYawScrollDegrees: 5
+  multiYawScrollDegrees: 2
   freezePitchRollWhileMulti: 1
   releaseHorizontalKeep: 0.08
   releaseUpwardKeep: 0.05
@@ -277,7 +277,7 @@ MonoBehaviour:
   _initializeOrder: 0
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
-  _initializedTimestamp: -8584051995993639688
+  _initializedTimestamp: -8584051991822284461
 --- !u!114 &7585509508120955754
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -297,9 +297,9 @@ MonoBehaviour:
   springStrength: 40
   springDamping: 8
   maxSpringForce: 120
-  multiYawSpeed: 90
+  multiYawSpeed: 25
   multiYawDeadzone: 0.08
-  multiYawScrollDegrees: 10
+  multiYawScrollDegrees: 2
   freezePitchRollWhileMulti: 1
   releaseHorizontalKeep: 0.08
   releaseUpwardKeep: 0.05

@@ -47,7 +47,7 @@ public static class CarryMassPrefabsSetup
             "Carry Mass Prefabs",
             "NetworkCarryProp2 (mass 45, 2 players) y NetworkCarryProp3 (mass 70, 3 players) listos.\n" +
             "OnlineArenaSpawner cableado si hay escena Gameplay.\n" +
-            "Gym/local usan ArenaBuilder.BuildLocalPhysicsProps.",
+            "Gym/local instancian los mismos prefabs vía ArenaPhysicsProps.",
             "OK");
     }
 

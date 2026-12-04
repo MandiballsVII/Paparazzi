@@ -170,78 +170,22 @@ public static class ArenaBuilder
         CreateExtractButton(vehicle.transform, interior);
     }
 
-    public static void BuildLocalPhysicsProps(Transform parent)
+    /// <summary>
+    /// Local/Gym: instancia los mismos prefabs Network* que online (FishNet se quita en instancia).
+    /// </summary>
+    public static void BuildLocalPhysicsProps(
+        Transform parent,
+        GameObject boxPrefab = null,
+        GameObject spherePrefab = null,
+        GameObject carry2Prefab = null,
+        GameObject carry3Prefab = null)
     {
-        CreateLocalPhysicsBox(
-            parent,
-            new Vector3(-2f, 0.6f, 0f),
-            Vector3.one,
-            2.5f,
-            new Color(0.85f, 0.45f, 0.15f)
-        );
-        CreateLocalPhysicsBox(
-            parent,
-            new Vector3(0f, 0.6f, -1.5f),
-            new Vector3(1.2f, 1.2f, 1.2f),
-            4f,
-            new Color(0.2f, 0.6f, 0.8f)
-        );
-        CreateLocalPhysicsBox(
-            parent,
-            new Vector3(2.2f, 0.4f, 0.4f),
-            new Vector3(0.8f, 0.8f, 0.8f),
-            1.5f,
-            new Color(0.75f, 0.2f, 0.45f)
-        );
-        CreateLocalPhysicsBox(
-            parent,
-            new Vector3(-1.2f, 1.7f, 0f),
-            new Vector3(0.7f, 0.7f, 0.7f),
-            1.2f,
-            new Color(0.9f, 0.85f, 0.2f)
-        );
-        CreateLocalPhysicsBox(
-            parent,
-            new Vector3(4f, 0.5f, -3f),
-            Vector3.one,
-            3f,
-            new Color(0.4f, 0.8f, 0.35f)
-        );
-        CreateLocalPhysicsSphere(
-            parent,
-            new Vector3(1.4f, 0.5f, 2f),
-            0.45f,
-            1.4f,
-            new Color(0.95f, 0.55f, 0.2f)
-        );
-        CreateLocalPhysicsSphere(
-            parent,
-            new Vector3(-4f, 0.5f, -2f),
-            0.6f,
-            2.2f,
-            new Color(0.55f, 0.3f, 0.8f)
-        );
-
-        // Requiere 2 players (maxGrabMass 25 → mass 45).
-        CreateLocalPhysicsBox(
-            parent,
-            new Vector3(0f, 0.75f, 4f),
-            new Vector3(2.2f, 1.2f, 1.1f),
-            45f,
-            new Color(0.45f, 0.28f, 0.18f),
-            "CarryProp_2Players",
-            addCarryable: true
-        );
-        // Requiere 3 players (mass 70).
-        CreateLocalPhysicsBox(
-            parent,
-            new Vector3(-5f, 0.85f, 3f),
-            new Vector3(2.6f, 1.4f, 1.3f),
-            70f,
-            new Color(0.25f, 0.25f, 0.3f),
-            "CarryProp_3Players",
-            addCarryable: true
-        );
+        ArenaPhysicsProps.PrefabSet prefabs = ArenaPhysicsProps.ResolvePrefabs(
+            boxPrefab,
+            spherePrefab,
+            carry2Prefab,
+            carry3Prefab);
+        ArenaPhysicsProps.BuildLocal(parent, prefabs);
     }
 
     public static Material CreateLitMaterial(Color color)
@@ -298,57 +242,5 @@ public static class ArenaBuilder
             box.layer = EnvironmentLayers.Walls;
         else if (name.IndexOf("Floor", System.StringComparison.OrdinalIgnoreCase) >= 0)
             box.layer = EnvironmentLayers.Floor;
-    }
-
-    static void CreateLocalPhysicsBox(
-        Transform parent,
-        Vector3 position,
-        Vector3 scale,
-        float mass,
-        Color color,
-        string name = "PhysicsBox",
-        bool addCarryable = false
-    )
-    {
-        GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        box.name = name;
-        box.transform.SetParent(parent);
-        box.transform.position = position;
-        box.transform.localScale = scale;
-        ApplyColor(box, color);
-
-        Rigidbody body = box.AddComponent<Rigidbody>();
-        body.mass = mass;
-        body.interpolation = RigidbodyInterpolation.Interpolate;
-        body.collisionDetectionMode = CollisionDetectionMode.Continuous;
-        box.AddComponent<PropNavMeshObstacle>();
-        box.AddComponent<ImpactNoiseEmitter>();
-        box.AddComponent<HoldItemInfo>();
-        if (addCarryable)
-            box.AddComponent<CarryableProp>();
-    }
-
-    static void CreateLocalPhysicsSphere(
-        Transform parent,
-        Vector3 position,
-        float radius,
-        float mass,
-        Color color
-    )
-    {
-        GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        sphere.name = "PhysicsSphere";
-        sphere.transform.SetParent(parent);
-        sphere.transform.position = position;
-        sphere.transform.localScale = Vector3.one * (radius * 2f);
-        ApplyColor(sphere, color);
-
-        Rigidbody body = sphere.AddComponent<Rigidbody>();
-        body.mass = mass;
-        body.interpolation = RigidbodyInterpolation.Interpolate;
-        body.collisionDetectionMode = CollisionDetectionMode.Continuous;
-        sphere.AddComponent<PropNavMeshObstacle>();
-        sphere.AddComponent<ImpactNoiseEmitter>();
-        sphere.AddComponent<HoldItemInfo>();
     }
 }

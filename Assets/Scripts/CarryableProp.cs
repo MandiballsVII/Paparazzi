@@ -82,6 +82,41 @@ public class CarryableProp : MonoBehaviour
     public float Mass => body != null ? body.mass : 0f;
     public bool IsLifting => lifting;
 
+    /// <summary>
+    /// Aplica tuning compartido (p.ej. copiado desde NetworkCarryableProp al instanciar offline).
+    /// </summary>
+    public void ApplySharedTuning(
+        int holders,
+        float strength,
+        float damping,
+        float maxForce,
+        float yawSpeed,
+        float yawDeadzone,
+        float yawScrollDegrees,
+        bool freezePitchRoll,
+        float releaseHoriz,
+        float releaseUp,
+        float releaseDown,
+        float releaseMaxSpeed,
+        float throwScale,
+        float throwMax)
+    {
+        maxHolders = holders;
+        springStrength = strength;
+        springDamping = damping;
+        maxSpringForce = maxForce;
+        multiYawSpeed = yawSpeed;
+        multiYawDeadzone = yawDeadzone;
+        multiYawScrollDegrees = yawScrollDegrees;
+        freezePitchRollWhileMulti = freezePitchRoll;
+        releaseHorizontalKeep = releaseHoriz;
+        releaseUpwardKeep = releaseUp;
+        releaseDownwardKeep = releaseDown;
+        maxReleaseSpeed = releaseMaxSpeed;
+        throwImpulseScale = throwScale;
+        maxThrowImpulse = throwMax;
+    }
+
     void Awake()
     {
         TryGetComponent(out body);
