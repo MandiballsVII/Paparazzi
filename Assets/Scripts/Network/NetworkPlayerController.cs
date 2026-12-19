@@ -65,6 +65,7 @@ public class NetworkPlayerController : NetworkBehaviour
         AlignCapsuleWithMesh();
         EnsureFaceIndicator();
         EnsureStance();
+        EnsureHands();
 
         if (cameraPivot == null)
         {
@@ -142,6 +143,12 @@ public class NetworkPlayerController : NetworkBehaviour
     {
         if (!TryGetComponent(out stance))
             stance = gameObject.AddComponent<PlayerStance>();
+    }
+
+    void EnsureHands()
+    {
+        if (!TryGetComponent(out PlayerHands _))
+            gameObject.AddComponent<PlayerHands>();
     }
 
     void EnsurePerceptionEmitters()
