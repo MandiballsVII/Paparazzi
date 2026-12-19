@@ -1,8 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// Manos flotantes (Rayman). Balanceo procedural según distancia recorrida:
-/// al sprint (velocidad x2) el ciclo también va al doble.
+/// Manos flotantes (Rayman). Péndulo desde la altura del CameraPivot (hombro).
+/// Frecuencia ligada a la velocidad horizontal (sprint ≈ ciclo x2).
 /// </summary>
 [DisallowMultipleComponent]
 [DefaultExecutionOrder(80)]
@@ -11,6 +11,7 @@ public class PlayerHands : MonoBehaviour
     [SerializeField] Transform handsRoot;
     [SerializeField] Transform leftHand;
     [SerializeField] Transform rightHand;
+    [SerializeField] Transform cameraPivot;
 
     [Header("Gait")]
     [SerializeField]
@@ -18,37 +19,42 @@ public class PlayerHands : MonoBehaviour
     float cyclesPerMeter = 0.7f;
 
     [SerializeField]
-    [Tooltip("Velocidad horizontal bajo la cual se considera idle (sin bob).")]
+    [Tooltip("Velocidad horizontal bajo la cual se considera idle.")]
     float idleSpeed = 0.15f;
 
     [SerializeField]
-    [Tooltip("Amplitud vertical en espacio local de HandsRoot a velocidad de walk.")]
-    float walkBobAmplitude = 0.08f;
+    [Tooltip("Ángulo máximo del péndulo a cada lado (casi 180° en total con 90).")]
+    float maxSwingDegrees = 85f;
 
     [SerializeField]
-    [Tooltip("Amplitud de swing adelante/atrás a velocidad de walk.")]
-    float walkSwingAmplitude = 0.06f;
+    [Tooltip("Ángulo al andar; al sprint se acerca a maxSwingDegrees.")]
+    float walkSwingDegrees = 55f;
 
     [SerializeField]
-    [Tooltip("Tope de amplitud (sprint).")]
-    float maxAmplitudeScale = 1.35f;
-
-    [SerializeField]
-    [Tooltip("Suavizado al entrar/salir del bob.")]
+    [Tooltip("Suavizado al entrar/salir del balanceo.")]
     float blendSpeed = 10f;
+
+    [SerializeField]
+    [Tooltip("Suavizado de la velocidad medida (útil con NetworkTransform).")]
+    float speedSmooth = 14f;
 
     CharacterController controller;
     Vector3 lastPosition;
-    Vector3 leftRestLocal;
-    Vector3 rightRestLocal;
+    Vector3 leftRestPlayer;
+    Vector3 rightRestPlayer;
+    Vector3 leftShoulderPlayer;
+    Vector3 rightShoulderPlayer;
+    Vector3 leftHangPlayer;
+    Vector3 rightHangPlayer;
     float gaitPhase;
-    float bobWeight;
+    float swingWeight;
+    float smoothedSpeed;
     bool restCached;
 
     void Awake()
     {
         TryGetComponent(out controller);
-        ResolveHands();
+        ResolveRefs();
         CacheRestPose();
         lastPosition = transform.position;
     }
@@ -56,7 +62,8 @@ public class PlayerHands : MonoBehaviour
     void OnEnable()
     {
         lastPosition = transform.position;
-        ResolveHands();
+        smoothedSpeed = 0f;
+        ResolveRefs();
         CacheRestPose();
     }
 
@@ -71,60 +78,73 @@ public class PlayerHands : MonoBehaviour
         if (dt <= 0f)
             return;
 
-        float speed = MeasureHorizontalSpeed(dt);
-        float targetWeight = speed > idleSpeed ? 1f : 0f;
-        bobWeight = Mathf.MoveTowards(bobWeight, targetWeight, blendSpeed * dt);
+        float rawSpeed = MeasureHorizontalSpeed(dt);
+        float smoothT = 1f - Mathf.Exp(-speedSmooth * dt);
+        smoothedSpeed = Mathf.Lerp(smoothedSpeed, rawSpeed, smoothT);
 
-        if (speed > idleSpeed)
-            gaitPhase += speed * cyclesPerMeter * Mathf.PI * 2f * dt;
+        float targetWeight = smoothedSpeed > idleSpeed ? 1f : 0f;
+        swingWeight = Mathf.MoveTowards(swingWeight, targetWeight, blendSpeed * dt);
 
-        float ampScale = 0f;
-        if (speed > idleSpeed)
+        if (smoothedSpeed > idleSpeed)
+            gaitPhase += smoothedSpeed * cyclesPerMeter * Mathf.PI * 2f * dt;
+
+        float walkRef = 3f;
+        float sprintRef = 6f;
+        float speedT = Mathf.InverseLerp(walkRef, sprintRef, smoothedSpeed);
+        float swingDeg = Mathf.Lerp(walkSwingDegrees, maxSwingDegrees, speedT) * swingWeight;
+
+        float leftAngle = Mathf.Sin(gaitPhase) * swingDeg;
+        float rightAngle = Mathf.Sin(gaitPhase + Mathf.PI) * swingDeg;
+
+        ApplyPendulum(leftHand, leftShoulderPlayer, leftHangPlayer, leftAngle);
+        ApplyPendulum(rightHand, rightShoulderPlayer, rightHangPlayer, rightAngle);
+
+        if (swingWeight <= 0.001f && targetWeight <= 0f)
         {
-            // Walk ≈ 3 → 1; sprint ≈ 6 → ~1.35 (tope). Frecuencia ya escala con speed.
-            float walkRef = 3f;
-            ampScale = Mathf.Clamp(speed / walkRef, 0f, maxAmplitudeScale);
+            leftHand.position = transform.TransformPoint(leftRestPlayer);
+            rightHand.position = transform.TransformPoint(rightRestPlayer);
         }
+    }
 
-        float bob = walkBobAmplitude * ampScale * bobWeight;
-        float swing = walkSwingAmplitude * ampScale * bobWeight;
-
-        // Manos en oposición (como brazos al andar).
-        float leftSin = Mathf.Sin(gaitPhase);
-        float rightSin = Mathf.Sin(gaitPhase + Mathf.PI);
-
-        leftHand.localPosition = leftRestLocal + new Vector3(0f, leftSin * bob, leftSin * swing);
-        rightHand.localPosition = rightRestLocal + new Vector3(0f, rightSin * bob, rightSin * swing);
-
-        if (bobWeight <= 0.001f && targetWeight <= 0f)
-        {
-            leftHand.localPosition = leftRestLocal;
-            rightHand.localPosition = rightRestLocal;
-        }
+    void ApplyPendulum(Transform hand, Vector3 shoulderPlayer, Vector3 hangPlayer, float angleDegrees)
+    {
+        Vector3 swungPlayer = shoulderPlayer + Quaternion.Euler(angleDegrees, 0f, 0f) * hangPlayer;
+        hand.position = transform.TransformPoint(swungPlayer);
     }
 
     float MeasureHorizontalSpeed(float dt)
     {
+        // Remotos online: CharacterController desactivado → solo delta de transform.
+        // Owner/local: preferir CC si da velocidad útil; si no, delta (NT / interpolación).
+        float speed = 0f;
+
         if (controller != null && controller.enabled)
         {
             Vector3 v = controller.velocity;
             v.y = 0f;
-            float ccSpeed = v.magnitude;
-            if (ccSpeed > 0.01f)
-            {
-                lastPosition = transform.position;
-                return ccSpeed;
-            }
+            speed = v.magnitude;
         }
 
         Vector3 delta = transform.position - lastPosition;
         lastPosition = transform.position;
         delta.y = 0f;
-        return delta.magnitude / dt;
+        float deltaSpeed = delta.magnitude / dt;
+
+        if (speed < idleSpeed)
+            speed = deltaSpeed;
+
+        return speed;
     }
 
-    void ResolveHands()
+    void ResolveRefs()
     {
+        if (cameraPivot == null)
+        {
+            Transform found = transform.Find("CameraPivot");
+            if (found != null)
+                cameraPivot = found;
+        }
+
         if (handsRoot == null)
         {
             Transform body = transform.Find("Body");
@@ -145,15 +165,31 @@ public class PlayerHands : MonoBehaviour
 
     void CacheRestPose()
     {
-        ResolveHands();
+        ResolveRefs();
         if (leftHand == null || rightHand == null)
         {
             restCached = false;
             return;
         }
 
-        leftRestLocal = leftHand.localPosition;
-        rightRestLocal = rightHand.localPosition;
+        leftRestPlayer = transform.InverseTransformPoint(leftHand.position);
+        rightRestPlayer = transform.InverseTransformPoint(rightHand.position);
+
+        float pivotY = cameraPivot != null
+            ? transform.InverseTransformPoint(cameraPivot.position).y
+            : PlayerBodyMetrics.CameraPivotLocalPosition.y;
+
+        leftShoulderPlayer = new Vector3(leftRestPlayer.x, pivotY, leftRestPlayer.z);
+        rightShoulderPlayer = new Vector3(rightRestPlayer.x, pivotY, rightRestPlayer.z);
+        leftHangPlayer = leftRestPlayer - leftShoulderPlayer;
+        rightHangPlayer = rightRestPlayer - rightShoulderPlayer;
+
+        // Si la mano quedó a la misma altura que el pivote, fuerza un brazo hacia abajo.
+        if (leftHangPlayer.sqrMagnitude < 0.0001f)
+            leftHangPlayer = new Vector3(0f, -0.3f, 0f);
+        if (rightHangPlayer.sqrMagnitude < 0.0001f)
+            rightHangPlayer = new Vector3(0f, -0.3f, 0f);
+
         restCached = true;
     }
 }
