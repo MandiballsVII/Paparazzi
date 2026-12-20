@@ -166,7 +166,7 @@ Transform:
   m_GameObject: {fileID: 751361956106222838}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.75, y: 0, z: 0}
+  m_LocalPosition: {x: -0.75, y: 0, z: 0.25}
   m_LocalScale: {x: 0.2, y: 0.2, z: 0.2}
   m_ConstrainProportionsScale: 1
   m_Children: []
@@ -1296,7 +1296,7 @@ Transform:
   m_GameObject: {fileID: 6332782526901118395}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.75, y: 0, z: 0}
+  m_LocalPosition: {x: 0.75, y: 0, z: 0.25}
   m_LocalScale: {x: 0.2, y: 0.2, z: 0.2}
   m_ConstrainProportionsScale: 1
   m_Children: []
@@ -2134,9 +2134,10 @@ MonoBehaviour:
   handsRoot: {fileID: 1768354720300925216}
   leftHand: {fileID: 4297902746706375560}
   rightHand: {fileID: 5263243010917026732}
+  cameraPivot: {fileID: 0}
   cyclesPerMeter: 0.7
   idleSpeed: 0.15
-  walkBobAmplitude: 0.08
-  walkSwingAmplitude: 0.06
-  maxAmplitudeScale: 1.35
+  maxSwingDegrees: 85
+  walkSwingDegrees: 55
   blendSpeed: 10
+  speedSmooth: 14

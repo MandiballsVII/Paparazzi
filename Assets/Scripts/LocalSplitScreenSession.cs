@@ -160,7 +160,7 @@ public class LocalSplitScreenSession : MonoBehaviour
         if (TryGetPlayerCamera(instance.transform, out Camera cam))
         {
             player.camera = cam;
-            cam.rect = viewport;
+            SplitScreenCamera.ApplyViewport(cam, viewport);
             cam.enabled = true;
             if (cam.TryGetComponent(out UniversalAdditionalCameraData cameraData))
             {
@@ -269,7 +269,7 @@ public class LocalSplitScreenSession : MonoBehaviour
                 continue;
 
             Rect view = LobbyPlayerTransfer.ViewportFor(i, count);
-            camera.rect = view;
+            SplitScreenCamera.ApplyViewport(camera, view);
 
             if (players[i].TryGetComponent(out PlayerSessionIdentity identity))
                 identity.SetViewport(view);

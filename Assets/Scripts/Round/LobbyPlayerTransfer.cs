@@ -592,7 +592,7 @@ public static class LobbyPlayerTransfer
                     : new Rect(0f, 0f, 1f, 1f);
                 identity.SetViewport(view);
                 cam.enabled = true;
-                cam.rect = view;
+                SplitScreenCamera.ApplyViewport(cam, view);
                 if (cam.TryGetComponent(out AudioListener listener))
                     listener.enabled = controlledOrdinal == 0;
                 controlledOrdinal++;

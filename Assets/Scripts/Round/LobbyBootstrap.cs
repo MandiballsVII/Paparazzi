@@ -181,7 +181,7 @@ public class LobbyBootstrap : MonoBehaviour
             if (player.PlayerCamera != null)
             {
                 player.PlayerCamera.enabled = true;
-                player.PlayerCamera.rect = new Rect(0f, 0f, 1f, 1f);
+                SplitScreenCamera.ApplyViewport(player.PlayerCamera, new Rect(0f, 0f, 1f, 1f));
                 if (player.PlayerCamera.TryGetComponent(out AudioListener listener))
                     listener.enabled = true;
             }

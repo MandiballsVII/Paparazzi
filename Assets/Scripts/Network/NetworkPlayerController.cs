@@ -251,7 +251,7 @@ public class NetworkPlayerController : NetworkBehaviour
         EnableOwnerControls();
 
         if (playerCamera != null)
-            playerCamera.rect = viewport;
+            SplitScreenCamera.ApplyViewport(playerCamera, viewport);
 
         localGrab.Initialize(playerCamera);
         ApplyColor(colorIndexValue);
@@ -271,7 +271,7 @@ public class NetworkPlayerController : NetworkBehaviour
         if (playerCamera != null)
         {
             playerCamera.enabled = true;
-            playerCamera.rect = new Rect(0f, 0f, 1f, 1f);
+            SplitScreenCamera.ApplyViewport(playerCamera, new Rect(0f, 0f, 1f, 1f));
             if (playerCamera.TryGetComponent(out AudioListener listener))
                 listener.enabled = true;
             if (playerCamera.TryGetComponent(out UniversalAdditionalCameraData cameraData))

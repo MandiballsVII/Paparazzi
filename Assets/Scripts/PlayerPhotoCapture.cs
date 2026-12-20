@@ -172,10 +172,11 @@ public class PlayerPhotoCapture : MonoBehaviour
         RenderTexture previousTarget = playerCamera.targetTexture;
         RenderTexture previousActive = RenderTexture.active;
         Rect previousRect = playerCamera.rect;
+        float previousFov = playerCamera.fieldOfView;
         bool previousEnabled = playerCamera.enabled;
 
         playerCamera.enabled = true;
-        playerCamera.rect = new Rect(0f, 0f, 1f, 1f);
+        SplitScreenCamera.ApplyViewport(playerCamera, new Rect(0f, 0f, 1f, 1f));
         playerCamera.targetTexture = temporary;
         playerCamera.Render();
 
@@ -186,7 +187,8 @@ public class PlayerPhotoCapture : MonoBehaviour
         photo.Apply(false, false);
 
         playerCamera.targetTexture = previousTarget;
-        playerCamera.rect = previousRect;
+        SplitScreenCamera.ApplyViewport(playerCamera, previousRect);
+        playerCamera.fieldOfView = previousFov;
         RenderTexture.active = previousActive;
         playerCamera.enabled = previousEnabled;
         RenderTexture.ReleaseTemporary(temporary);
