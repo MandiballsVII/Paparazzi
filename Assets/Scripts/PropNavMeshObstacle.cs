@@ -70,6 +70,23 @@ public class PropNavMeshObstacle : MonoBehaviour
         Bounds b = new Bounds(transform.position, Vector3.one);
         if (TryGetComponent(out Collider col))
             b = col.bounds;
+        else
+        {
+            Collider[] cols = GetComponentsInChildren<Collider>();
+            bool hasBounds = false;
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] == null || cols[i].isTrigger)
+                    continue;
+                if (!hasBounds)
+                {
+                    b = cols[i].bounds;
+                    hasBounds = true;
+                }
+                else
+                    b.Encapsulate(cols[i].bounds);
+            }
+        }
 
         obstacle.shape = NavMeshObstacleShape.Box;
         obstacle.center = transform.InverseTransformPoint(b.center);

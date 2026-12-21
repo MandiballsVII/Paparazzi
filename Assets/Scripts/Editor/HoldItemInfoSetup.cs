@@ -12,7 +12,12 @@ public static class HoldItemInfoSetup
         "Assets/Prefabs/NetworkPhysicsBox.prefab",
         "Assets/Prefabs/NetworkPhysicsSphere.prefab",
         "Assets/Prefabs/NetworkCarryProp2.prefab",
-        "Assets/Prefabs/NetworkCarryProp3.prefab"
+        "Assets/Prefabs/NetworkCarryProp3.prefab",
+        "Assets/Prefabs/NetworkFurnitureChair.prefab",
+        "Assets/Prefabs/NetworkFurnitureVase.prefab",
+        "Assets/Prefabs/NetworkFurniturePainting.prefab",
+        "Assets/Prefabs/NetworkFurnitureNightstand.prefab",
+        "Assets/Prefabs/NetworkFurnitureCoatRack.prefab"
     };
 
     [MenuItem("Tools/Paparazzi/Setup HoldItemInfo On Physics Prefabs")]

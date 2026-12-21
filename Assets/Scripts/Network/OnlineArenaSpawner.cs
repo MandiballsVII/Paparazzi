@@ -18,6 +18,21 @@ public class OnlineArenaSpawner : MonoBehaviour
     [SerializeField]
     NetworkObject carryProp3Prefab;
 
+    [SerializeField]
+    NetworkObject furnitureChairPrefab;
+
+    [SerializeField]
+    NetworkObject furnitureVasePrefab;
+
+    [SerializeField]
+    NetworkObject furniturePaintingPrefab;
+
+    [SerializeField]
+    NetworkObject furnitureNightstandPrefab;
+
+    [SerializeField]
+    NetworkObject furnitureCoatRackPrefab;
+
     bool spawned;
     NetworkManager networkManager;
 
@@ -74,6 +89,12 @@ public class OnlineArenaSpawner : MonoBehaviour
         if (carryProp3Prefab != null)
             SpawnBox(carryProp3Prefab, ArenaPhysicsProps.Carry3);
 
+        SpawnFurniture(furnitureChairPrefab, ArenaPhysicsProps.Chair);
+        SpawnFurniture(furnitureVasePrefab, ArenaPhysicsProps.Vase);
+        SpawnFurniture(furniturePaintingPrefab, ArenaPhysicsProps.Painting);
+        SpawnFurniture(furnitureNightstandPrefab, ArenaPhysicsProps.Nightstand);
+        SpawnFurniture(furnitureCoatRackPrefab, ArenaPhysicsProps.CoatRack);
+
         spawned = true;
     }
 
@@ -83,7 +104,12 @@ public class OnlineArenaSpawner : MonoBehaviour
             physicsBoxPrefab != null ? physicsBoxPrefab.gameObject : null,
             physicsSpherePrefab != null ? physicsSpherePrefab.gameObject : null,
             carryProp2Prefab != null ? carryProp2Prefab.gameObject : null,
-            carryProp3Prefab != null ? carryProp3Prefab.gameObject : null);
+            carryProp3Prefab != null ? carryProp3Prefab.gameObject : null,
+            furnitureChairPrefab != null ? furnitureChairPrefab.gameObject : null,
+            furnitureVasePrefab != null ? furnitureVasePrefab.gameObject : null,
+            furniturePaintingPrefab != null ? furniturePaintingPrefab.gameObject : null,
+            furnitureNightstandPrefab != null ? furnitureNightstandPrefab.gameObject : null,
+            furnitureCoatRackPrefab != null ? furnitureCoatRackPrefab.gameObject : null);
 
         if (physicsBoxPrefab == null && set.Box != null)
             physicsBoxPrefab = set.Box.GetComponent<NetworkObject>();
@@ -93,6 +119,16 @@ public class OnlineArenaSpawner : MonoBehaviour
             carryProp2Prefab = set.Carry2.GetComponent<NetworkObject>();
         if (carryProp3Prefab == null && set.Carry3 != null)
             carryProp3Prefab = set.Carry3.GetComponent<NetworkObject>();
+        if (furnitureChairPrefab == null && set.Chair != null)
+            furnitureChairPrefab = set.Chair.GetComponent<NetworkObject>();
+        if (furnitureVasePrefab == null && set.Vase != null)
+            furnitureVasePrefab = set.Vase.GetComponent<NetworkObject>();
+        if (furniturePaintingPrefab == null && set.Painting != null)
+            furniturePaintingPrefab = set.Painting.GetComponent<NetworkObject>();
+        if (furnitureNightstandPrefab == null && set.Nightstand != null)
+            furnitureNightstandPrefab = set.Nightstand.GetComponent<NetworkObject>();
+        if (furnitureCoatRackPrefab == null && set.CoatRack != null)
+            furnitureCoatRackPrefab = set.CoatRack.GetComponent<NetworkObject>();
     }
 
     void SpawnBox(NetworkObject prefab, ArenaPhysicsProps.BoxSpec spec)
@@ -128,6 +164,29 @@ public class OnlineArenaSpawner : MonoBehaviour
         nob.transform.localScale = Vector3.one * (spec.Radius * 2f);
         if (nob.TryGetComponent(out Rigidbody body))
             body.mass = spec.Mass;
+        nm.ServerManager.Spawn(nob);
+        if (nob.TryGetComponent(out NetworkPhysicsProp prop))
+            prop.SetColor(spec.Color);
+        else
+            ArenaBuilder.ApplyColor(nob.gameObject, spec.Color);
+    }
+
+    void SpawnFurniture(NetworkObject prefab, ArenaPhysicsProps.FurnitureSpec spec)
+    {
+        if (prefab == null)
+            return;
+
+        Vector3 position = spec.Position;
+        position.y = FurniturePlaceholderFactory.FloorRestY(prefab.gameObject);
+
+        NetworkManager nm = InstanceFinder.NetworkManager;
+        NetworkObject nob = nm.GetPooledInstantiated(prefab, position, Quaternion.identity, true);
+        nob.name = spec.Name;
+        nob.transform.SetPositionAndRotation(position, Quaternion.identity);
+        if (nob.TryGetComponent(out Rigidbody body))
+            body.mass = spec.Mass;
+        ArenaPhysicsProps.WriteRigidbodyPose(nob.gameObject, position, Quaternion.identity);
+        Physics.SyncTransforms();
         nm.ServerManager.Spawn(nob);
         if (nob.TryGetComponent(out NetworkPhysicsProp prop))
             prop.SetColor(spec.Color);

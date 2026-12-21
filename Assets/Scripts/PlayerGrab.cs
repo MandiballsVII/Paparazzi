@@ -173,7 +173,7 @@ public class PlayerGrab : MonoBehaviour
             ReleaseHold(Vector3.zero, restorePhysics: physicsConfiguredByUs);
 
         heldBody = body;
-        heldCollider = col != null ? col : body.GetComponent<Collider>();
+        heldCollider = HeldObjectHoldQuery.ResolvePrimaryCollider(body, col);
         localCarry = null;
         networkCarry = null;
         physicsConfiguredByUs = false;
@@ -553,7 +553,7 @@ public class PlayerGrab : MonoBehaviour
             return;
 
         if (heldCollider == null)
-            heldBody.TryGetComponent(out heldCollider);
+            heldCollider = HeldObjectHoldQuery.ResolvePrimaryCollider(heldBody, null);
 
         int holders = GetCarryHolderCount();
         bool multiHold = holders > 1;
@@ -571,7 +571,7 @@ public class PlayerGrab : MonoBehaviour
 
         Transform cam = playerCamera.transform;
         Quaternion rot = cam.rotation;
-        float objectRadius = HeldObjectHoldQuery.EstimateRadius(heldCollider);
+        float objectRadius = HeldObjectHoldQuery.EstimateRadius(heldBody, heldCollider);
 
         // Deseado: delante de la cámara. En multi, clamp de pitch para no clavar el target en el suelo.
         Vector3 holdAim = multiHold
@@ -599,6 +599,14 @@ public class PlayerGrab : MonoBehaviour
             holdPoint,
             controller,
             objectRadius);
+
+        // El empuje fuera de la cápsula puede volver a meter el compound en el suelo.
+        holdPoint = HeldObjectHoldQuery.ClampHoldToWalkableFloor(
+            heldBody.transform,
+            transform,
+            holdPoint,
+            rot,
+            slopeLimitDegrees: slopeLimit);
 
         // Separación desired↔holdPoint: solo en agarre individual.
         // Multi: el cast enorme pega en el compañero/suelo y falsos-positivos; rige maxHoldReach.
@@ -756,14 +764,18 @@ public class PlayerGrab : MonoBehaviour
     void RefreshIgnoredCollisions()
     {
         nextIgnoreRefreshTime = Time.time + 0.5f;
-        if (heldCollider == null)
+        if (heldBody == null)
             return;
 
         ClearIgnoredCollisions();
 
+        Collider[] heldCols = heldBody.GetComponentsInChildren<Collider>();
+        if (heldCols.Length == 0 && heldCollider != null)
+            heldCols = new[] { heldCollider };
+
         if (controller != null)
         {
-            Physics.IgnoreCollision(controller, heldCollider, true);
+            IgnoreHeldAgainst(heldCols, controller);
             ignoredColliders.Add(controller);
         }
 
@@ -773,7 +785,7 @@ public class PlayerGrab : MonoBehaviour
             CharacterController cc = controllers[i];
             if (cc == null || cc == controller)
                 continue;
-            Physics.IgnoreCollision(cc, heldCollider, true);
+            IgnoreHeldAgainst(heldCols, cc);
             ignoredColliders.Add(cc);
         }
 
@@ -791,21 +803,46 @@ public class PlayerGrab : MonoBehaviour
             {
                 if (cols[c] == null || cols[c].isTrigger)
                     continue;
-                Physics.IgnoreCollision(heldCollider, cols[c], true);
+                IgnoreHeldAgainst(heldCols, cols[c]);
                 ignoredColliders.Add(cols[c]);
             }
         }
     }
 
+    static void IgnoreHeldAgainst(Collider[] heldCols, Collider other)
+    {
+        if (heldCols == null || other == null)
+            return;
+
+        for (int i = 0; i < heldCols.Length; i++)
+        {
+            Collider held = heldCols[i];
+            if (held == null || held.isTrigger || held == other)
+                continue;
+            Physics.IgnoreCollision(held, other, true);
+        }
+    }
+
     void ClearIgnoredCollisions()
     {
-        if (heldCollider != null)
+        Collider[] heldCols = heldBody != null
+            ? heldBody.GetComponentsInChildren<Collider>()
+            : (heldCollider != null ? new[] { heldCollider } : null);
+
+        if (heldCols != null)
         {
-            for (int i = 0; i < ignoredColliders.Count; i++)
+            for (int h = 0; h < heldCols.Length; h++)
             {
-                Collider col = ignoredColliders[i];
-                if (col != null)
-                    Physics.IgnoreCollision(heldCollider, col, false);
+                Collider held = heldCols[h];
+                if (held == null)
+                    continue;
+
+                for (int i = 0; i < ignoredColliders.Count; i++)
+                {
+                    Collider col = ignoredColliders[i];
+                    if (col != null)
+                        Physics.IgnoreCollision(held, col, false);
+                }
             }
         }
 

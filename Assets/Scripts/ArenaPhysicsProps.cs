@@ -11,6 +11,11 @@ public static class ArenaPhysicsProps
     public const string SpherePrefabPath = "Assets/Prefabs/NetworkPhysicsSphere.prefab";
     public const string Carry2PrefabPath = "Assets/Prefabs/NetworkCarryProp2.prefab";
     public const string Carry3PrefabPath = "Assets/Prefabs/NetworkCarryProp3.prefab";
+    public const string ChairPrefabPath = "Assets/Prefabs/NetworkFurnitureChair.prefab";
+    public const string VasePrefabPath = "Assets/Prefabs/NetworkFurnitureVase.prefab";
+    public const string PaintingPrefabPath = "Assets/Prefabs/NetworkFurniturePainting.prefab";
+    public const string NightstandPrefabPath = "Assets/Prefabs/NetworkFurnitureNightstand.prefab";
+    public const string CoatRackPrefabPath = "Assets/Prefabs/NetworkFurnitureCoatRack.prefab";
 
     public readonly struct BoxSpec
     {
@@ -46,6 +51,22 @@ public static class ArenaPhysicsProps
         }
     }
 
+    public readonly struct FurnitureSpec
+    {
+        public readonly Vector3 Position;
+        public readonly float Mass;
+        public readonly Color Color;
+        public readonly string Name;
+
+        public FurnitureSpec(Vector3 position, float mass, Color color, string name)
+        {
+            Position = position;
+            Mass = mass;
+            Color = color;
+            Name = name;
+        }
+    }
+
     public static readonly BoxSpec[] LightBoxes =
     {
         new(new Vector3(-2f, 0.6f, 0f), Vector3.one, 2.5f, new Color(0.85f, 0.45f, 0.15f)),
@@ -75,12 +96,29 @@ public static class ArenaPhysicsProps
         new Color(0.25f, 0.25f, 0.3f),
         "CarryProp_3Players");
 
+    // Fila a la derecha, lejos de cajas/carry. Y se recalcula al spawn (apoyo en suelo).
+    public static readonly FurnitureSpec Chair = new(
+        new Vector3(7f, 0f, -2.2f), 6f, new Color(0.55f, 0.32f, 0.18f), "FurnitureChair");
+    public static readonly FurnitureSpec Vase = new(
+        new Vector3(7f, 0f, -0.6f), 3f, new Color(0.35f, 0.55f, 0.72f), "FurnitureVase");
+    public static readonly FurnitureSpec Painting = new(
+        new Vector3(7f, 0f, 1.1f), 2.5f, new Color(0.72f, 0.58f, 0.28f), "FurniturePainting");
+    public static readonly FurnitureSpec Nightstand = new(
+        new Vector3(7f, 0f, 2.8f), 8f, new Color(0.42f, 0.28f, 0.2f), "FurnitureNightstand");
+    public static readonly FurnitureSpec CoatRack = new(
+        new Vector3(7f, 0f, 4.6f), 5f, new Color(0.28f, 0.28f, 0.3f), "FurnitureCoatRack");
+
     public struct PrefabSet
     {
         public GameObject Box;
         public GameObject Sphere;
         public GameObject Carry2;
         public GameObject Carry3;
+        public GameObject Chair;
+        public GameObject Vase;
+        public GameObject Painting;
+        public GameObject Nightstand;
+        public GameObject CoatRack;
     }
 
     public static PrefabSet ResolvePrefabs(
@@ -88,6 +126,20 @@ public static class ArenaPhysicsProps
         GameObject sphere,
         GameObject carry2,
         GameObject carry3)
+    {
+        return ResolvePrefabs(box, sphere, carry2, carry3, null, null, null, null, null);
+    }
+
+    public static PrefabSet ResolvePrefabs(
+        GameObject box,
+        GameObject sphere,
+        GameObject carry2,
+        GameObject carry3,
+        GameObject chair,
+        GameObject vase,
+        GameObject painting,
+        GameObject nightstand,
+        GameObject coatRack)
     {
 #if UNITY_EDITOR
         if (box == null)
@@ -98,13 +150,28 @@ public static class ArenaPhysicsProps
             carry2 = LoadGo(Carry2PrefabPath);
         if (carry3 == null)
             carry3 = LoadGo(Carry3PrefabPath);
+        if (chair == null)
+            chair = LoadGo(ChairPrefabPath);
+        if (vase == null)
+            vase = LoadGo(VasePrefabPath);
+        if (painting == null)
+            painting = LoadGo(PaintingPrefabPath);
+        if (nightstand == null)
+            nightstand = LoadGo(NightstandPrefabPath);
+        if (coatRack == null)
+            coatRack = LoadGo(CoatRackPrefabPath);
 #endif
         return new PrefabSet
         {
             Box = box,
             Sphere = sphere,
             Carry2 = carry2,
-            Carry3 = carry3
+            Carry3 = carry3,
+            Chair = chair,
+            Vase = vase,
+            Painting = painting,
+            Nightstand = nightstand,
+            CoatRack = coatRack
         };
     }
 
@@ -152,6 +219,36 @@ public static class ArenaPhysicsProps
             SpawnLocalBox(parent, prefabs.Carry3, Carry3);
         else
             Debug.LogWarning("[ArenaPhysicsProps] Falta NetworkCarryProp3.prefab.");
+
+        SpawnLocalFurniture(parent, prefabs.Chair, Chair);
+        SpawnLocalFurniture(parent, prefabs.Vase, Vase);
+        SpawnLocalFurniture(parent, prefabs.Painting, Painting);
+        SpawnLocalFurniture(parent, prefabs.Nightstand, Nightstand);
+        SpawnLocalFurniture(parent, prefabs.CoatRack, CoatRack);
+    }
+
+    static void SpawnLocalFurniture(Transform parent, GameObject prefab, FurnitureSpec spec)
+    {
+        if (prefab == null)
+        {
+            Debug.LogWarning($"[ArenaPhysicsProps] Falta prefab de {spec.Name}.");
+            return;
+        }
+
+        Vector3 position = spec.Position;
+        position.y = FurniturePlaceholderFactory.FloorRestY(prefab);
+        GameObject go = InstantiateOffline(prefab, parent, position, Quaternion.identity);
+        if (go == null)
+            return;
+
+        FinalizeLocalProp(
+            go,
+            spec.Name,
+            position,
+            Quaternion.identity,
+            prefab.transform.localScale,
+            spec.Mass,
+            spec.Color);
     }
 
     static void SpawnLocalBox(Transform parent, GameObject prefab, BoxSpec spec)
@@ -241,7 +338,7 @@ public static class ArenaPhysicsProps
         Physics.SyncTransforms();
     }
 
-    static void WriteRigidbodyPose(GameObject go, Vector3 position, Quaternion rotation)
+    public static void WriteRigidbodyPose(GameObject go, Vector3 position, Quaternion rotation)
     {
         if (go == null || !go.TryGetComponent(out Rigidbody body))
             return;

@@ -213,10 +213,18 @@ public static class ArenaBuilder
         if (meshRenderer == null)
             target.TryGetComponent(out meshRenderer);
 
-        if (meshRenderer == null)
+        if (meshRenderer != null)
+        {
+            meshRenderer.material = CreateLitMaterial(color);
             return;
+        }
 
-        meshRenderer.material = CreateLitMaterial(color);
+        MeshRenderer[] renderers = target.GetComponentsInChildren<MeshRenderer>();
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (renderers[i] != null)
+                renderers[i].material = CreateLitMaterial(color);
+        }
     }
 
     /// <summary>Marcador de orientación a la altura de los pies (no tapa la cámara FPS).</summary>

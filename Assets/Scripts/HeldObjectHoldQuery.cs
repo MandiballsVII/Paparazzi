@@ -3,11 +3,18 @@ using UnityEngine;
 /// <summary>
 /// Colisión de hold: cast cámara→destino (anti-túnel) + despenetración.
 /// Superficies con ángulo ≤ slopeLimit se tratan como suelo (no como pared).
+/// Props compound (muebles) usan todos los colliders hijos.
+/// El query no mueve el transform de red: poses hipotéticas en espacio mundo.
 /// </summary>
 public static class HeldObjectHoldQuery
 {
     static readonly Collider[] OverlapBuffer = new Collider[32];
     static readonly RaycastHit[] CastHits = new RaycastHit[32];
+    static readonly Collider[] HeldColliderBuffer = new Collider[16];
+
+    static Transform cachedHeldRoot;
+    static int cachedHeldCount;
+    static int cachedHeldFrame = -1;
 
     public static float EstimateRadius(Collider col, float fallback = 0.25f)
     {
@@ -16,6 +23,47 @@ public static class HeldObjectHoldQuery
 
         Vector3 e = col.bounds.extents;
         return Mathf.Max(0.05f, Mathf.Max(e.x, Mathf.Max(e.y, e.z)));
+    }
+
+    public static float EstimateRadius(Rigidbody body, Collider fallbackCol, float fallback = 0.25f)
+    {
+        if (body == null)
+            return EstimateRadius(fallbackCol, fallback);
+
+        if (!TryGetCompoundBounds(body.transform, out Bounds bounds))
+            return EstimateRadius(fallbackCol, fallback);
+
+        Vector3 e = bounds.extents;
+        return Mathf.Max(0.05f, Mathf.Max(e.x, Mathf.Max(e.y, e.z)));
+    }
+
+    public static Collider ResolvePrimaryCollider(Rigidbody body, Collider hint)
+    {
+        if (hint != null)
+            return hint;
+        if (body == null)
+            return null;
+        if (body.TryGetComponent(out Collider root))
+            return root;
+
+        Collider[] cols = body.GetComponentsInChildren<Collider>();
+        Collider best = null;
+        float bestVolume = -1f;
+        for (int i = 0; i < cols.Length; i++)
+        {
+            Collider col = cols[i];
+            if (col == null || col.isTrigger)
+                continue;
+            Vector3 size = col.bounds.size;
+            float volume = size.x * size.y * size.z;
+            if (volume > bestVolume)
+            {
+                bestVolume = volume;
+                best = col;
+            }
+        }
+
+        return best;
     }
 
     public static bool IsWalkableNormal(Vector3 normal, float slopeLimitDegrees)
@@ -132,15 +180,11 @@ public static class HeldObjectHoldQuery
             return desired;
 
         hitWalkableGround = IsWalkableNormal(nearestNormal, slopeLimitDegrees);
-        // Pared = obstáculo duro; suelo/rampa caminable = apoyo (también acorta, como el floor).
         hitObstacle = !hitWalkableGround;
         float stop = Mathf.Max(0f, nearest - skin);
         return origin + direction * stop;
     }
 
-    /// <summary>
-    /// Cast + despenetración. correction solo por paredes (no por suelo/rampas caminables).
-    /// </summary>
     public static Vector3 ResolveHoldPoint(
         Collider heldCollider,
         Transform heldRoot,
@@ -170,9 +214,6 @@ public static class HeldObjectHoldQuery
             layerMask);
     }
 
-    /// <summary>
-    /// Igual que ResolveHoldPoint, con flags de cast: pared vs suelo caminable.
-    /// </summary>
     public static Vector3 ResolveHoldPoint(
         Collider heldCollider,
         Transform heldRoot,
@@ -191,14 +232,18 @@ public static class HeldObjectHoldQuery
         correction = Vector3.zero;
         hitWall = false;
         hitWalkableGround = false;
-        if (heldCollider == null || heldRoot == null)
+        if (heldRoot == null || !HasSolidCollider(heldRoot, heldCollider))
             return desiredPosition;
 
-        float radius = EstimateRadius(heldCollider) * 0.85f;
+        float compoundRadius = EstimateCompoundRadius(heldRoot, heldCollider);
+        float pathRadius = compoundRadius * 0.85f;
+        float maxPathRadius = Mathf.Max(0.04f, origin.y - 0.08f);
+        pathRadius = Mathf.Min(pathRadius, maxPathRadius);
+
         Vector3 castPoint = CastHoldPoint(
             origin,
             desiredPosition,
-            radius,
+            pathRadius,
             playerRoot,
             heldRoot,
             out bool hitObstacle,
@@ -209,7 +254,7 @@ public static class HeldObjectHoldQuery
 
         hitWall = hitObstacle;
 
-        return ResolvePose(
+        Vector3 resolved = ResolvePose(
             heldCollider,
             heldRoot,
             playerRoot,
@@ -220,6 +265,54 @@ public static class HeldObjectHoldQuery
             iterations,
             slopeLimitDegrees,
             layerMask);
+
+        Vector3 beforeFloor = resolved;
+        resolved = ClampHoldToWalkableFloor(
+            heldRoot,
+            playerRoot,
+            resolved,
+            worldRotation,
+            skin: 0.02f,
+            slopeLimitDegrees,
+            layerMask);
+        correction += resolved - beforeFloor;
+        if ((resolved - beforeFloor).sqrMagnitude > 0.000001f)
+            hitWalkableGround = true;
+
+        return resolved;
+    }
+
+    /// <summary>
+    /// Sube el hold para que el punto más bajo del compound quede sobre suelo/rampa.
+    /// </summary>
+    public static Vector3 ClampHoldToWalkableFloor(
+        Transform heldRoot,
+        Transform playerRoot,
+        Vector3 holdPoint,
+        Quaternion worldRotation,
+        float skin = 0.02f,
+        float slopeLimitDegrees = 45f,
+        int layerMask = Physics.DefaultRaycastLayers)
+    {
+        if (heldRoot == null)
+            return holdPoint;
+
+        if (!TryGetCompoundBoundsAtPose(heldRoot, holdPoint, worldRotation, out Bounds bounds)
+            || !TryGetWalkableFloorY(
+                bounds,
+                playerRoot,
+                heldRoot,
+                slopeLimitDegrees,
+                layerMask,
+                out float floorY))
+            return holdPoint;
+
+        float targetLowest = floorY + skin;
+        if (bounds.min.y >= targetLowest)
+            return holdPoint;
+
+        holdPoint.y += targetLowest - bounds.min.y;
+        return holdPoint;
     }
 
     public static bool IsPoseBlocked(
@@ -231,29 +324,18 @@ public static class HeldObjectHoldQuery
         float slopeLimitDegrees = 45f,
         int layerMask = Physics.DefaultRaycastLayers)
     {
-        if (heldCollider == null || heldRoot == null)
+        if (heldRoot == null || !HasSolidCollider(heldRoot, heldCollider))
             return false;
 
-        Transform t = heldRoot;
-        Vector3 prevPos = t.position;
-        Quaternion prevRot = t.rotation;
-
-        t.SetPositionAndRotation(worldPosition, worldRotation);
-        Physics.SyncTransforms();
-
-        // Solo paredes: suelo/rampa caminable no bloquea.
-        bool blocked = TryGetWallPenetration(
-            heldCollider,
+        return TryGetWallPenetration(
             heldRoot,
             playerRoot,
+            worldPosition,
+            worldRotation,
             slopeLimitDegrees,
             layerMask,
             out _,
             out _);
-
-        t.SetPositionAndRotation(prevPos, prevRot);
-        Physics.SyncTransforms();
-        return blocked;
     }
 
     public static bool IsHoldLookBlocked(
@@ -267,14 +349,18 @@ public static class HeldObjectHoldQuery
         float slopeLimitDegrees = 45f,
         int layerMask = Physics.DefaultRaycastLayers)
     {
-        if (heldCollider == null || heldRoot == null)
+        if (heldRoot == null || !HasSolidCollider(heldRoot, heldCollider))
             return false;
 
-        float radius = EstimateRadius(heldCollider) * 0.85f;
+        float compoundRadius = EstimateCompoundRadius(heldRoot, heldCollider);
+        float pathRadius = compoundRadius * 0.85f;
+        float maxPathRadius = Mathf.Max(0.04f, origin.y - 0.08f);
+        pathRadius = Mathf.Min(pathRadius, maxPathRadius);
+
         Vector3 castPoint = CastHoldPoint(
             origin,
             desiredPosition,
-            radius,
+            pathRadius,
             playerRoot,
             heldRoot,
             out bool hitObstacle,
@@ -313,23 +399,17 @@ public static class HeldObjectHoldQuery
         int layerMask = Physics.DefaultRaycastLayers)
     {
         correction = Vector3.zero;
-        if (heldCollider == null || heldRoot == null)
+        if (heldRoot == null || !HasSolidCollider(heldRoot, heldCollider))
             return desiredPosition;
 
-        Transform t = heldRoot;
-        Vector3 prevPos = t.position;
-        Quaternion prevRot = t.rotation;
-
         Vector3 pos = desiredPosition;
-        t.SetPositionAndRotation(pos, worldRotation);
-        Physics.SyncTransforms();
-
         for (int i = 0; i < iterations; i++)
         {
             if (!TryGetWallPenetration(
-                    heldCollider,
                     heldRoot,
                     playerRoot,
+                    pos,
+                    worldRotation,
                     slopeLimitDegrees,
                     layerMask,
                     out Vector3 dir,
@@ -339,12 +419,8 @@ public static class HeldObjectHoldQuery
             Vector3 step = dir * (dist + skin);
             pos += step;
             correction += step;
-            t.SetPositionAndRotation(pos, worldRotation);
-            Physics.SyncTransforms();
         }
 
-        t.SetPositionAndRotation(prevPos, prevRot);
-        Physics.SyncTransforms();
         return pos;
     }
 
@@ -364,10 +440,227 @@ public static class HeldObjectHoldQuery
         return false;
     }
 
+    static bool HasSolidCollider(Transform heldRoot, Collider fallback)
+    {
+        if (fallback != null && !fallback.isTrigger)
+            return true;
+        return FillHeldColliders(heldRoot) > 0;
+    }
+
+    static float EstimateCompoundRadius(Transform heldRoot, Collider fallback)
+    {
+        if (heldRoot != null && heldRoot.TryGetComponent(out Rigidbody body))
+            return EstimateRadius(body, fallback);
+        if (TryGetCompoundBounds(heldRoot, out Bounds bounds))
+        {
+            Vector3 e = bounds.extents;
+            return Mathf.Max(0.05f, Mathf.Max(e.x, Mathf.Max(e.y, e.z)));
+        }
+
+        return EstimateRadius(fallback);
+    }
+
+    static bool TryGetCompoundBounds(Transform heldRoot, out Bounds bounds)
+    {
+        bounds = default;
+        if (heldRoot == null)
+            return false;
+        return TryGetCompoundBoundsAtPose(
+            heldRoot,
+            heldRoot.position,
+            heldRoot.rotation,
+            out bounds);
+    }
+
+    static bool TryGetCompoundBoundsAtPose(
+        Transform heldRoot,
+        Vector3 rootPos,
+        Quaternion rootRot,
+        out Bounds bounds)
+    {
+        bounds = default;
+        int count = FillHeldColliders(heldRoot);
+        if (count == 0)
+            return false;
+
+        bool hasBounds = false;
+        for (int i = 0; i < count; i++)
+        {
+            Collider col = HeldColliderBuffer[i];
+            if (col == null)
+                continue;
+            if (!TryGetColliderWorldBoundsAtPose(col, heldRoot, rootPos, rootRot, out Bounds piece))
+                continue;
+
+            if (!hasBounds)
+            {
+                bounds = piece;
+                hasBounds = true;
+            }
+            else
+                bounds.Encapsulate(piece);
+        }
+
+        return hasBounds;
+    }
+
+    static bool TryGetColliderWorldBoundsAtPose(
+        Collider col,
+        Transform heldRoot,
+        Vector3 rootPos,
+        Quaternion rootRot,
+        out Bounds bounds)
+    {
+        bounds = default;
+        if (col == null)
+            return false;
+
+        GetColliderPoseAtHold(col, heldRoot, rootPos, rootRot, out Vector3 colPos, out Quaternion colRot);
+        Vector3 lossy = col.transform.lossyScale;
+
+        if (col is BoxCollider box)
+        {
+            Vector3 center = colPos + colRot * Vector3.Scale(box.center, lossy);
+            Vector3 extents = Vector3.Scale(box.size * 0.5f, AbsVec(lossy));
+            bounds = OrientedBoxBounds(center, colRot, extents);
+            return true;
+        }
+
+        if (col is SphereCollider sphere)
+        {
+            float radius = sphere.radius * MaxAbs(lossy);
+            Vector3 center = colPos + colRot * Vector3.Scale(sphere.center, lossy);
+            bounds = new Bounds(center, Vector3.one * (radius * 2f));
+            return true;
+        }
+
+        if (col is CapsuleCollider capsule)
+        {
+            Vector3 center = colPos + colRot * Vector3.Scale(capsule.center, lossy);
+            float radius = capsule.radius * CapsuleRadiusScale(lossy, capsule.direction);
+            float height = Mathf.Max(capsule.height * AbsAxis(lossy, capsule.direction), radius * 2f);
+            Vector3 axis = CapsuleAxis(colRot, capsule.direction);
+            Vector3 half = axis * Mathf.Max(0f, height * 0.5f - radius);
+            bounds = new Bounds(center + half, Vector3.one * (radius * 2f));
+            bounds.Encapsulate(center - half + Vector3.one * radius);
+            bounds.Encapsulate(center - half - Vector3.one * radius);
+            bounds.Encapsulate(center + half + Vector3.one * radius);
+            bounds.Encapsulate(center + half - Vector3.one * radius);
+            return true;
+        }
+
+        bounds = col.bounds;
+        Vector3 delta = rootPos - heldRoot.position;
+        bounds.center += delta;
+        return true;
+    }
+
+    static Bounds OrientedBoxBounds(Vector3 center, Quaternion rot, Vector3 extents)
+    {
+        Vector3 axisX = rot * new Vector3(extents.x, 0f, 0f);
+        Vector3 axisY = rot * new Vector3(0f, extents.y, 0f);
+        Vector3 axisZ = rot * new Vector3(0f, 0f, extents.z);
+        Vector3 worldExtents = AbsVec(axisX) + AbsVec(axisY) + AbsVec(axisZ);
+        return new Bounds(center, worldExtents * 2f);
+    }
+
+    static void GetColliderPoseAtHold(
+        Collider col,
+        Transform heldRoot,
+        Vector3 rootPos,
+        Quaternion rootRot,
+        out Vector3 colPos,
+        out Quaternion colRot)
+    {
+        Transform ct = col.transform;
+        if (ct == heldRoot)
+        {
+            colPos = rootPos;
+            colRot = rootRot;
+            return;
+        }
+
+        Matrix4x4 currentRoot = Matrix4x4.TRS(heldRoot.position, heldRoot.rotation, heldRoot.lossyScale);
+        Matrix4x4 childLocalToRoot = currentRoot.inverse * ct.localToWorldMatrix;
+        Matrix4x4 newRoot = Matrix4x4.TRS(rootPos, rootRot, heldRoot.lossyScale);
+        Matrix4x4 newChild = newRoot * childLocalToRoot;
+        colPos = newChild.GetColumn(3);
+        colRot = newChild.rotation;
+    }
+
+    static int FillHeldColliders(Transform heldRoot)
+    {
+        if (heldRoot == null)
+            return 0;
+
+        int frame = Time.frameCount;
+        if (cachedHeldRoot == heldRoot && cachedHeldFrame == frame)
+            return cachedHeldCount;
+
+        Collider[] cols = heldRoot.GetComponentsInChildren<Collider>();
+        int count = 0;
+        for (int i = 0; i < cols.Length && count < HeldColliderBuffer.Length; i++)
+        {
+            Collider col = cols[i];
+            if (col == null || col.isTrigger || !col.enabled)
+                continue;
+            HeldColliderBuffer[count++] = col;
+        }
+
+        cachedHeldRoot = heldRoot;
+        cachedHeldCount = count;
+        cachedHeldFrame = frame;
+        return count;
+    }
+
+    static bool TryGetWalkableFloorY(
+        Bounds bounds,
+        Transform playerRoot,
+        Transform heldRoot,
+        float slopeLimitDegrees,
+        int layerMask,
+        out float floorY)
+    {
+        floorY = 0f;
+        float originY = bounds.max.y + Mathf.Max(1.25f, bounds.size.y + 0.5f);
+        Vector3 origin = new Vector3(bounds.center.x, originY, bounds.center.z);
+        float rayLength = originY - (bounds.min.y - 1.25f);
+
+        int count = Physics.RaycastNonAlloc(
+            origin,
+            Vector3.down,
+            CastHits,
+            rayLength,
+            layerMask,
+            QueryTriggerInteraction.Ignore);
+
+        float nearest = rayLength;
+        bool found = false;
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit hit = CastHits[i];
+            if (hit.collider == null)
+                continue;
+            if (IsIgnoredCollider(hit.collider, playerRoot, heldRoot))
+                continue;
+            if (!IsWalkableNormal(hit.normal, slopeLimitDegrees))
+                continue;
+            if (hit.distance < nearest)
+            {
+                nearest = hit.distance;
+                floorY = hit.point.y;
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
     static bool TryGetWallPenetration(
-        Collider heldCollider,
         Transform heldRoot,
         Transform playerRoot,
+        Vector3 rootPos,
+        Quaternion rootRot,
         float slopeLimitDegrees,
         int layerMask,
         out Vector3 direction,
@@ -376,61 +669,86 @@ public static class HeldObjectHoldQuery
         direction = Vector3.zero;
         distance = 0f;
 
-        Bounds bounds = heldCollider.bounds;
-        float probe = Mathf.Max(bounds.extents.x, Mathf.Max(bounds.extents.y, bounds.extents.z)) + 0.08f;
+        int heldCount = FillHeldColliders(heldRoot);
+        if (heldCount == 0)
+            return false;
 
-        int count = Physics.OverlapSphereNonAlloc(
-            bounds.center,
-            probe,
-            OverlapBuffer,
-            layerMask,
-            QueryTriggerInteraction.Ignore);
+        if (!TryGetCompoundBoundsAtPose(heldRoot, rootPos, rootRot, out Bounds compound))
+            return false;
 
         float best = 0f;
         Vector3 bestDir = Vector3.zero;
         bool found = false;
 
-        for (int i = 0; i < count; i++)
+        for (int h = 0; h < heldCount; h++)
         {
-            Collider other = OverlapBuffer[i];
-            if (other == null || other == heldCollider)
-                continue;
-            if (IsIgnoredCollider(other, playerRoot, heldRoot))
+            Collider heldCollider = HeldColliderBuffer[h];
+            if (heldCollider == null)
                 continue;
 
-            if (!Physics.ComputePenetration(
+            if (!TryGetColliderWorldBoundsAtPose(
                     heldCollider,
-                    heldCollider.transform.position,
-                    heldCollider.transform.rotation,
-                    other,
-                    other.transform.position,
-                    other.transform.rotation,
-                    out Vector3 dir,
-                    out float dist)
-                || dist <= 0.001f)
-                continue;
-
-            // Suelo / rampa caminable: no despenetrar como pared.
-            if (IsWalkableNormal(dir, slopeLimitDegrees))
-                continue;
-
-            // Cresta (dos rampas): ComputePenetration puede dar dir casi horizontal
-            // aunque ambas caras sean caminables. Verificar normal real con raycast.
-            if (IsRidgeFalseWall(
-                    bounds.center,
-                    dir,
-                    other,
-                    playerRoot,
                     heldRoot,
-                    slopeLimitDegrees,
-                    layerMask))
+                    rootPos,
+                    rootRot,
+                    out Bounds bounds))
                 continue;
 
-            if (dist > best)
+            GetColliderPoseAtHold(
+                heldCollider,
+                heldRoot,
+                rootPos,
+                rootRot,
+                out Vector3 heldPos,
+                out Quaternion heldRot);
+
+            float probe = Mathf.Max(bounds.extents.x, Mathf.Max(bounds.extents.y, bounds.extents.z)) + 0.08f;
+            int count = Physics.OverlapSphereNonAlloc(
+                bounds.center,
+                probe,
+                OverlapBuffer,
+                layerMask,
+                QueryTriggerInteraction.Ignore);
+
+            for (int i = 0; i < count; i++)
             {
-                best = dist;
-                bestDir = dir;
-                found = true;
+                Collider other = OverlapBuffer[i];
+                if (other == null || other == heldCollider)
+                    continue;
+                if (IsIgnoredCollider(other, playerRoot, heldRoot))
+                    continue;
+
+                if (!Physics.ComputePenetration(
+                        heldCollider,
+                        heldPos,
+                        heldRot,
+                        other,
+                        other.transform.position,
+                        other.transform.rotation,
+                        out Vector3 dir,
+                        out float dist)
+                    || dist <= 0.001f)
+                    continue;
+
+                if (IsWalkableNormal(dir, slopeLimitDegrees))
+                    continue;
+
+                if (IsRidgeFalseWall(
+                        compound.center,
+                        dir,
+                        other,
+                        playerRoot,
+                        heldRoot,
+                        slopeLimitDegrees,
+                        layerMask))
+                    continue;
+
+                if (dist > best)
+                {
+                    best = dist;
+                    bestDir = dir;
+                    found = true;
+                }
             }
         }
 
@@ -442,9 +760,6 @@ public static class HeldObjectHoldQuery
         return true;
     }
 
-    /// <summary>
-    /// True si la "pared" es en realidad apoyo caminable (p.ej. pico entre dos cuestas).
-    /// </summary>
     static bool IsRidgeFalseWall(
         Vector3 fromCenter,
         Vector3 separationDir,
@@ -459,8 +774,6 @@ public static class HeldObjectHoldQuery
 
         Vector3 intoSurface = -separationDir.normalized;
         const float rayLength = 0.75f;
-
-        // Un poco hacia fuera para no empezar dentro del collider.
         Vector3 origin = fromCenter - intoSurface * 0.05f;
         int count = Physics.RaycastNonAlloc(
             origin,
@@ -507,5 +820,36 @@ public static class HeldObjectHoldQuery
             return false;
 
         return IsWalkableNormal(nearestNormal, slopeLimitDegrees);
+    }
+
+    static Vector3 AbsVec(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
+
+    static float MaxAbs(Vector3 v) => Mathf.Max(Mathf.Abs(v.x), Mathf.Max(Mathf.Abs(v.y), Mathf.Abs(v.z)));
+
+    static float AbsAxis(Vector3 v, int axis)
+    {
+        if (axis == 0)
+            return Mathf.Abs(v.x);
+        if (axis == 2)
+            return Mathf.Abs(v.z);
+        return Mathf.Abs(v.y);
+    }
+
+    static float CapsuleRadiusScale(Vector3 lossy, int direction)
+    {
+        if (direction == 0)
+            return Mathf.Max(Mathf.Abs(lossy.y), Mathf.Abs(lossy.z));
+        if (direction == 2)
+            return Mathf.Max(Mathf.Abs(lossy.x), Mathf.Abs(lossy.y));
+        return Mathf.Max(Mathf.Abs(lossy.x), Mathf.Abs(lossy.z));
+    }
+
+    static Vector3 CapsuleAxis(Quaternion rot, int direction)
+    {
+        if (direction == 0)
+            return rot * Vector3.right;
+        if (direction == 2)
+            return rot * Vector3.forward;
+        return rot * Vector3.up;
     }
 }

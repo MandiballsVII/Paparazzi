@@ -162,7 +162,7 @@ public class NetworkPlayerGrab : NetworkBehaviour
         if (!heldSync.Value.TryGetComponent(out Rigidbody body))
             return;
 
-        heldSync.Value.TryGetComponent(out Collider col);
+        Collider col = HeldObjectHoldQuery.ResolvePrimaryCollider(body, null);
         grab.AttachHold(body, col, configurePhysics: false);
     }
 
@@ -210,7 +210,7 @@ public class NetworkPlayerGrab : NetworkBehaviour
 
         if (IsOwner && grab != null)
         {
-            target.TryGetComponent(out Collider col);
+            Collider col = HeldObjectHoldQuery.ResolvePrimaryCollider(body, null);
             grab.AttachHold(body, col, configurePhysics: false);
         }
     }
