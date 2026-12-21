@@ -38,6 +38,18 @@ public class PlayerStance : MonoBehaviour
     public float CrouchMoveMultiplier => crouchMoveMultiplier;
     public float MoveMultiplier => isCrouching ? crouchMoveMultiplier : 1f;
 
+    /// <summary>
+    /// Centro local del cuerpo. De pie 0; agachado baja para mantener los pies.
+    /// </summary>
+    public float BodyCenterLocalY
+    {
+        get
+        {
+            float height = isCrouching ? crouchHeight : standHeight;
+            return -0.5f * (standHeight - height);
+        }
+    }
+
     public void Initialize(Transform pivot)
     {
         if (controller == null)

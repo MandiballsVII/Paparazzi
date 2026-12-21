@@ -39,6 +39,7 @@ public class PlayerHands : MonoBehaviour
     float speedSmooth = 14f;
 
     CharacterController controller;
+    PlayerStance stance;
     Vector3 lastPosition;
     Vector3 leftRestPlayer;
     Vector3 rightRestPlayer;
@@ -54,6 +55,7 @@ public class PlayerHands : MonoBehaviour
     void Awake()
     {
         TryGetComponent(out controller);
+        TryGetComponent(out stance);
         ResolveRefs();
         CacheRestPose();
         lastPosition = transform.position;
@@ -64,7 +66,8 @@ public class PlayerHands : MonoBehaviour
         lastPosition = transform.position;
         smoothedSpeed = 0f;
         ResolveRefs();
-        CacheRestPose();
+        if (!restCached)
+            CacheRestPose();
     }
 
     void LateUpdate()
@@ -77,6 +80,19 @@ public class PlayerHands : MonoBehaviour
         float dt = Time.deltaTime;
         if (dt <= 0f)
             return;
+
+        if (stance == null)
+            TryGetComponent(out stance);
+
+        float yOffset = stance != null ? stance.BodyCenterLocalY : 0f;
+        Vector3 leftRest = leftRestPlayer;
+        Vector3 rightRest = rightRestPlayer;
+        Vector3 leftShoulder = leftShoulderPlayer;
+        Vector3 rightShoulder = rightShoulderPlayer;
+        leftRest.y += yOffset;
+        rightRest.y += yOffset;
+        leftShoulder.y += yOffset;
+        rightShoulder.y += yOffset;
 
         float rawSpeed = MeasureHorizontalSpeed(dt);
         float smoothT = 1f - Mathf.Exp(-speedSmooth * dt);
@@ -96,13 +112,13 @@ public class PlayerHands : MonoBehaviour
         float leftAngle = Mathf.Sin(gaitPhase) * swingDeg;
         float rightAngle = Mathf.Sin(gaitPhase + Mathf.PI) * swingDeg;
 
-        ApplyPendulum(leftHand, leftShoulderPlayer, leftHangPlayer, leftAngle);
-        ApplyPendulum(rightHand, rightShoulderPlayer, rightHangPlayer, rightAngle);
+        ApplyPendulum(leftHand, leftShoulder, leftHangPlayer, leftAngle);
+        ApplyPendulum(rightHand, rightShoulder, rightHangPlayer, rightAngle);
 
         if (swingWeight <= 0.001f && targetWeight <= 0f)
         {
-            leftHand.position = transform.TransformPoint(leftRestPlayer);
-            rightHand.position = transform.TransformPoint(rightRestPlayer);
+            leftHand.position = transform.TransformPoint(leftRest);
+            rightHand.position = transform.TransformPoint(rightRest);
         }
     }
 
