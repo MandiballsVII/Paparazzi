@@ -16,6 +16,7 @@ public static class ArenaPhysicsProps
     public const string PaintingPrefabPath = "Assets/Prefabs/NetworkFurniturePainting.prefab";
     public const string NightstandPrefabPath = "Assets/Prefabs/NetworkFurnitureNightstand.prefab";
     public const string CoatRackPrefabPath = "Assets/Prefabs/NetworkFurnitureCoatRack.prefab";
+    public const string UmbrellaPrefabPath = "Assets/Prefabs/NetworkUmbrella.prefab";
 
     public readonly struct BoxSpec
     {
@@ -108,6 +109,9 @@ public static class ArenaPhysicsProps
     public static readonly FurnitureSpec CoatRack = new(
         new Vector3(7f, 0f, 4.6f), 5f, new Color(0.28f, 0.28f, 0.3f), "FurnitureCoatRack");
 
+    public static readonly FurnitureSpec Umbrella = new(
+        new Vector3(5.2f, 0.4f, -3.6f), 1f, new Color(0.15f, 0.15f, 0.18f), "Umbrella");
+
     public struct PrefabSet
     {
         public GameObject Box;
@@ -119,6 +123,7 @@ public static class ArenaPhysicsProps
         public GameObject Painting;
         public GameObject Nightstand;
         public GameObject CoatRack;
+        public GameObject Umbrella;
     }
 
     public static PrefabSet ResolvePrefabs(
@@ -161,6 +166,10 @@ public static class ArenaPhysicsProps
         if (coatRack == null)
             coatRack = LoadGo(CoatRackPrefabPath);
 #endif
+        GameObject umbrella = null;
+#if UNITY_EDITOR
+        umbrella = LoadGo(UmbrellaPrefabPath);
+#endif
         return new PrefabSet
         {
             Box = box,
@@ -171,7 +180,8 @@ public static class ArenaPhysicsProps
             Vase = vase,
             Painting = painting,
             Nightstand = nightstand,
-            CoatRack = coatRack
+            CoatRack = coatRack,
+            Umbrella = umbrella
         };
     }
 
@@ -225,6 +235,30 @@ public static class ArenaPhysicsProps
         SpawnLocalFurniture(parent, prefabs.Painting, Painting);
         SpawnLocalFurniture(parent, prefabs.Nightstand, Nightstand);
         SpawnLocalFurniture(parent, prefabs.CoatRack, CoatRack);
+        SpawnLocalUmbrella(parent, prefabs.Umbrella);
+    }
+
+    static void SpawnLocalUmbrella(Transform parent, GameObject prefab)
+    {
+        if (prefab == null)
+        {
+            Debug.LogWarning("[ArenaPhysicsProps] Falta prefab de Umbrella.");
+            return;
+        }
+
+        Vector3 position = Umbrella.Position;
+        GameObject go = InstantiateOffline(prefab, parent, position, Quaternion.identity);
+        if (go == null)
+            return;
+
+        FinalizeLocalProp(
+            go,
+            Umbrella.Name,
+            position,
+            Quaternion.identity,
+            prefab.transform.localScale,
+            Umbrella.Mass,
+            Umbrella.Color);
     }
 
     static void SpawnLocalFurniture(Transform parent, GameObject prefab, FurnitureSpec spec)

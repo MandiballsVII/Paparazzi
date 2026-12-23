@@ -100,6 +100,7 @@ public class PlayerGrab : MonoBehaviour
     public float SoftPushAcceleration => pushForce;
     public float MaxSoftPushSpeed => maxSoftPushSpeed;
     public bool IsHolding => heldBody != null;
+    public Rigidbody HeldBody => heldBody;
 
     /// <summary>
     /// Llevando un prop de casa (lift activo): aplica ralentización de movimiento.
@@ -133,6 +134,7 @@ public class PlayerGrab : MonoBehaviour
     public Action<Vector3, Quaternion> NetworkHoldSyncHandler { get; set; }
     public Action<float, float> NetworkRotateSyncHandler { get; set; }
     public Action<Rigidbody, Vector3> SoftPushDynamicHandler { get; set; }
+    public Action NetworkUseHandler { get; set; }
 
     public void ClearNetworkHandlers()
     {
@@ -141,6 +143,7 @@ public class PlayerGrab : MonoBehaviour
         NetworkHoldSyncHandler = null;
         NetworkRotateSyncHandler = null;
         SoftPushDynamicHandler = null;
+        NetworkUseHandler = null;
     }
 
     public void RebindActionsForPrivateAsset()
@@ -207,6 +210,7 @@ public class PlayerGrab : MonoBehaviour
             physicsConfiguredByUs = true;
         }
 
+        SetInventoryHeld(body, true);
         RefreshIgnoredCollisions();
         RefreshMoveLock();
     }
@@ -214,6 +218,7 @@ public class PlayerGrab : MonoBehaviour
     public void ReleaseHold(Vector3 impulse, bool restorePhysics)
     {
         ClearIgnoredCollisions();
+        SetInventoryHeld(heldBody, false);
 
         if (localCarry != null)
         {
@@ -288,6 +293,7 @@ public class PlayerGrab : MonoBehaviour
             ReleaseHold(Vector3.zero, restorePhysics: physicsConfiguredByUs || localCarry != null);
         else if (heldBody != null && NetworkDropHandler != null)
         {
+            SetInventoryHeld(heldBody, false);
             localCarry = null;
             networkCarry = null;
             heldBody = null;
@@ -499,7 +505,55 @@ public class PlayerGrab : MonoBehaviour
         if (health != null && health.IsDead)
             return;
 
+        if (TryUseHeldInventoryItem())
+            return;
+
         DropHeld(BuildThrowImpulse());
+    }
+
+    bool TryUseHeldInventoryItem()
+    {
+        if (heldBody == null || !HoldItemInfo.IsInventoryTool(heldBody))
+            return false;
+
+        if (NetworkUseHandler != null)
+            NetworkUseHandler.Invoke();
+        else if (heldBody.TryGetComponent(out InventoryItem item))
+            item.Use();
+
+        return true;
+    }
+
+    void UpdateInventoryHold()
+    {
+        Transform cam = playerCamera.transform;
+        Quaternion rot = cam.rotation;
+        Vector3 holdPoint = cam.position + cam.forward * holdDistance;
+        holdPoint = HeldObjectHoldQuery.PushOutsidePlayerCapsule(
+            holdPoint,
+            controller,
+            0.08f);
+
+        if (networkCarry == null)
+            ApplyHoldPose(heldBody, holdPoint, rot);
+
+        if (NetworkHoldSyncHandler != null && Time.time >= nextHoldNetworkSyncTime)
+        {
+            nextHoldNetworkSyncTime = Time.time + holdNetworkSyncInterval;
+            NetworkHoldSyncHandler.Invoke(holdPoint, rot);
+        }
+    }
+
+    public bool TryGetHeldUmbrella(out UmbrellaItem umbrella)
+    {
+        umbrella = null;
+        return heldBody != null && heldBody.TryGetComponent(out umbrella);
+    }
+
+    static void SetInventoryHeld(Rigidbody body, bool held)
+    {
+        if (body != null && body.TryGetComponent(out InventoryItem item))
+            item.SetHeld(held);
     }
 
     void DropHeld(Vector3 impulse)
@@ -551,6 +605,12 @@ public class PlayerGrab : MonoBehaviour
         // Latch sin lift: plantado, sin mover el prop.
         if (!IsCarryLifting())
             return;
+
+        if (HoldItemInfo.IsInventoryTool(heldBody))
+        {
+            UpdateInventoryHold();
+            return;
+        }
 
         if (heldCollider == null)
             heldCollider = HeldObjectHoldQuery.ResolvePrimaryCollider(heldBody, null);

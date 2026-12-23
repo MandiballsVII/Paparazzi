@@ -298,8 +298,10 @@ public class PlayerMovement : MonoBehaviour
                 TryGetComponent(out grab);
 
             bool encumbered = grab != null && grab.IsEncumbered;
+            bool umbrellaGliding = IsUmbrellaGliding(grounded);
             bool penalized = crouching || encumbered;
-            speed = (!penalized && sprintAction.IsPressed()) ? sprintSpeed : walkSpeed;
+            bool canSprint = !penalized && !umbrellaGliding;
+            speed = (canSprint && sprintAction.IsPressed()) ? sprintSpeed : walkSpeed;
             if (penalized)
             {
                 float mult = stance != null ? stance.CrouchMoveMultiplier : 0.5f;
@@ -335,7 +337,33 @@ public class PlayerMovement : MonoBehaviour
         if (stairUp > 0f && velocity.y < 0f)
             velocity.y = 0f;
         velocity.y += gravity * dt;
+        ApplyUmbrellaFallSlow(grounded);
         controller.Move(velocity * dt);
+    }
+
+    void ApplyUmbrellaFallSlow(bool grounded)
+    {
+        if (grounded || velocity.y >= 0f)
+            return;
+        if (!TryGetOpenHeldUmbrella(out UmbrellaItem umbrella))
+            return;
+
+        velocity.y = Mathf.Max(velocity.y, -umbrella.OpenFallSpeed);
+    }
+
+    bool IsUmbrellaGliding(bool grounded)
+    {
+        return !grounded && TryGetOpenHeldUmbrella(out _);
+    }
+
+    bool TryGetOpenHeldUmbrella(out UmbrellaItem umbrella)
+    {
+        umbrella = null;
+        if (grab == null)
+            TryGetComponent(out grab);
+        return grab != null
+               && grab.TryGetHeldUmbrella(out umbrella)
+               && umbrella.IsOpen;
     }
 
     float ComputeStairAssistUp(float dt)

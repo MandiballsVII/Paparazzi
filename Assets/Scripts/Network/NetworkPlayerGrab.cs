@@ -78,6 +78,7 @@ public class NetworkPlayerGrab : NetworkBehaviour
         grab.NetworkHoldSyncHandler = (pos, rot) => UpdateHoldServerRpc(pos, rot);
         grab.NetworkRotateSyncHandler = (axis, scrollUnits) => RotateHoldServerRpc(axis, scrollUnits);
         grab.SoftPushDynamicHandler = SoftPushDynamicFromMotor;
+        grab.NetworkUseHandler = UseHeldServerRpc;
         grab.GrabActive = true;
         grab.RebindActionsForPrivateAsset();
         hooksWired = true;
@@ -206,6 +207,7 @@ public class NetworkPlayerGrab : NetworkBehaviour
             body.isKinematic = true;
         }
 
+        SetInventoryHeld(target, true);
         isHolding.Value = true;
 
         if (IsOwner && grab != null)
@@ -219,6 +221,17 @@ public class NetworkPlayerGrab : NetworkBehaviour
     void DropServerRpc(Vector3 impulse)
     {
         ForceDrop(impulse);
+    }
+
+    [ServerRpc]
+    void UseHeldServerRpc()
+    {
+        if (heldObject == null)
+            return;
+        if (!heldObject.TryGetComponent(out NetworkUmbrellaItem umbrella))
+            return;
+
+        umbrella.ServerToggle();
     }
 
     [ServerRpc]
@@ -268,6 +281,10 @@ public class NetworkPlayerGrab : NetworkBehaviour
     {
         if (heldObject != null)
         {
+            if (heldObject.TryGetComponent(out NetworkUmbrellaItem umbrella))
+                umbrella.ServerClose();
+            SetInventoryHeld(heldObject, false);
+
             if (heldObject.TryGetComponent(out NetworkCarryableProp shared)
                 && shared.ServerIsHolding(NetworkObject))
             {
@@ -306,5 +323,11 @@ public class NetworkPlayerGrab : NetworkBehaviour
 
         if (grab != null && grab.IsHolding)
             grab.ReleaseHold(Vector3.zero, restorePhysics: false);
+    }
+
+    static void SetInventoryHeld(NetworkObject target, bool held)
+    {
+        if (target != null && target.TryGetComponent(out InventoryItem item))
+            item.SetHeld(held);
     }
 }

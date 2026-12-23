@@ -33,6 +33,9 @@ public class OnlineArenaSpawner : MonoBehaviour
     [SerializeField]
     NetworkObject furnitureCoatRackPrefab;
 
+    [SerializeField]
+    NetworkObject umbrellaPrefab;
+
     bool spawned;
     NetworkManager networkManager;
 
@@ -94,6 +97,7 @@ public class OnlineArenaSpawner : MonoBehaviour
         SpawnFurniture(furniturePaintingPrefab, ArenaPhysicsProps.Painting);
         SpawnFurniture(furnitureNightstandPrefab, ArenaPhysicsProps.Nightstand);
         SpawnFurniture(furnitureCoatRackPrefab, ArenaPhysicsProps.CoatRack);
+        SpawnUmbrella();
 
         spawned = true;
     }
@@ -129,6 +133,29 @@ public class OnlineArenaSpawner : MonoBehaviour
             furnitureNightstandPrefab = set.Nightstand.GetComponent<NetworkObject>();
         if (furnitureCoatRackPrefab == null && set.CoatRack != null)
             furnitureCoatRackPrefab = set.CoatRack.GetComponent<NetworkObject>();
+        if (umbrellaPrefab == null && set.Umbrella != null)
+            umbrellaPrefab = set.Umbrella.GetComponent<NetworkObject>();
+    }
+
+    void SpawnUmbrella()
+    {
+        if (umbrellaPrefab == null)
+            return;
+
+        ArenaPhysicsProps.FurnitureSpec spec = ArenaPhysicsProps.Umbrella;
+        NetworkManager nm = InstanceFinder.NetworkManager;
+        NetworkObject nob = nm.GetPooledInstantiated(umbrellaPrefab, spec.Position, Quaternion.identity, true);
+        nob.name = spec.Name;
+        nob.transform.SetPositionAndRotation(spec.Position, Quaternion.identity);
+        if (nob.TryGetComponent(out Rigidbody body))
+            body.mass = spec.Mass;
+        ArenaPhysicsProps.WriteRigidbodyPose(nob.gameObject, spec.Position, Quaternion.identity);
+        Physics.SyncTransforms();
+        nm.ServerManager.Spawn(nob);
+        if (nob.TryGetComponent(out NetworkPhysicsProp prop))
+            prop.SetColor(spec.Color);
+        else
+            ArenaBuilder.ApplyColor(nob.gameObject, spec.Color);
     }
 
     void SpawnBox(NetworkObject prefab, ArenaPhysicsProps.BoxSpec spec)

@@ -36,6 +36,13 @@ public class HoldItemInfo : MonoBehaviour
         return true;
     }
 
+    public static bool IsInventoryTool(Rigidbody body)
+    {
+        return body != null
+               && body.TryGetComponent(out HoldItemInfo info)
+               && info.CanStoreInInventory;
+    }
+
     /// <summary>
     /// Props de mundo (o sin info): soltar al pausar. InventoryTool: mantener en mano.
     /// </summary>
