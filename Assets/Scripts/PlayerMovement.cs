@@ -99,6 +99,8 @@ public class PlayerMovement : MonoBehaviour
     bool crouchToggleLatched;
     bool motorActive = true;
     bool moveLocked;
+    Vector3 knockbackVelocity;
+    [SerializeField] float knockbackDecay = 8f;
 
     public Camera PlayerCamera { get; private set; }
 
@@ -118,6 +120,13 @@ public class PlayerMovement : MonoBehaviour
     {
         get => moveLocked;
         set => moveLocked = value;
+    }
+
+    public void ApplyKnockback(Vector3 velocity)
+    {
+        knockbackVelocity += velocity;
+        if (velocity.y > 0f)
+            this.velocity.y = Mathf.Max(this.velocity.y, velocity.y);
     }
 
     public void Initialize(Transform pivot, Camera camera)
@@ -326,9 +335,15 @@ public class PlayerMovement : MonoBehaviour
         if (climbableStepAhead && wish.sqrMagnitude > 0.0001f && stairAssistSpeed > 0f && stairTopHit)
             stairUp = ComputeStairAssistUp(dt);
 
-        Vector3 horizontal = wish * speed + slideVelocity;
+        Vector3 knockHorizontal = new Vector3(knockbackVelocity.x, 0f, knockbackVelocity.z);
+        Vector3 horizontal = wish * speed + slideVelocity + knockHorizontal;
         if (horizontal.sqrMagnitude > 0.0001f || stairUp > 0f)
             controller.Move((horizontal * dt) + Vector3.up * stairUp);
+
+        knockbackVelocity = Vector3.MoveTowards(
+            knockbackVelocity,
+            Vector3.zero,
+            knockbackDecay * dt);
 
         if (jumpQueued && grounded && !crouching && !onSteep && allowInput)
             velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);

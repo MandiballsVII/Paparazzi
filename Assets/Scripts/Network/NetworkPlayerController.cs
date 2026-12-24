@@ -445,6 +445,25 @@ public class NetworkPlayerController : NetworkBehaviour
                 "Tools → Paparazzi → Setup NetworkPlayer Health HUD.");
     }
 
+    public void ServerApplyBatKnockback(Vector3 velocity)
+    {
+        if (!IsServerInitialized)
+            return;
+        if (Owner != null && Owner.IsValid)
+            TargetBatKnockback(Owner, velocity);
+        else if (movement != null)
+            movement.ApplyKnockback(velocity);
+    }
+
+    [TargetRpc]
+    void TargetBatKnockback(FishNet.Connection.NetworkConnection conn, Vector3 velocity)
+    {
+        if (movement == null)
+            TryGetComponent(out movement);
+        if (movement != null)
+            movement.ApplyKnockback(velocity);
+    }
+
     [ServerRpc]
     void SoftPushObjectServerRpc(NetworkObject target, Vector3 fromPoint)
     {

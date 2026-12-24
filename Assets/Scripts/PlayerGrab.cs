@@ -211,6 +211,8 @@ public class PlayerGrab : MonoBehaviour
         }
 
         SetInventoryHeld(body, true);
+        if (body.TryGetComponent(out BatItem bat))
+            bat.BindWielder(transform);
         RefreshIgnoredCollisions();
         RefreshMoveLock();
     }
@@ -516,6 +518,15 @@ public class PlayerGrab : MonoBehaviour
         if (heldBody == null || !HoldItemInfo.IsInventoryTool(heldBody))
             return false;
 
+        if (heldBody.TryGetComponent(out BatItem bat))
+        {
+            bat.BindWielder(transform);
+            bat.TryStartSwing();
+            if (NetworkUseHandler != null)
+                NetworkUseHandler.Invoke();
+            return true;
+        }
+
         if (NetworkUseHandler != null)
             NetworkUseHandler.Invoke();
         else if (heldBody.TryGetComponent(out InventoryItem item))
@@ -533,6 +544,13 @@ public class PlayerGrab : MonoBehaviour
             holdPoint,
             controller,
             0.08f);
+
+        if (heldBody.TryGetComponent(out BatItem bat))
+        {
+            bat.BindWielder(transform);
+            bat.SetHoldBase(holdPoint);
+            bat.GetHeldPose(transform, holdPoint, out holdPoint, out rot);
+        }
 
         if (networkCarry == null)
             ApplyHoldPose(heldBody, holdPoint, rot);

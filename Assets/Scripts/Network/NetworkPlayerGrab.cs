@@ -208,6 +208,8 @@ public class NetworkPlayerGrab : NetworkBehaviour
         }
 
         SetInventoryHeld(target, true);
+        if (target.TryGetComponent(out BatItem bat))
+            bat.BindWielder(transform);
         isHolding.Value = true;
 
         if (IsOwner && grab != null)
@@ -228,10 +230,14 @@ public class NetworkPlayerGrab : NetworkBehaviour
     {
         if (heldObject == null)
             return;
-        if (!heldObject.TryGetComponent(out NetworkUmbrellaItem umbrella))
+        if (heldObject.TryGetComponent(out NetworkUmbrellaItem umbrella))
+        {
+            umbrella.ServerToggle();
             return;
+        }
 
-        umbrella.ServerToggle();
+        if (heldObject.TryGetComponent(out NetworkBatItem bat))
+            bat.ServerSwing();
     }
 
     [ServerRpc]

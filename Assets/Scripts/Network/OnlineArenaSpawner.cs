@@ -36,6 +36,9 @@ public class OnlineArenaSpawner : MonoBehaviour
     [SerializeField]
     NetworkObject umbrellaPrefab;
 
+    [SerializeField]
+    NetworkObject batPrefab;
+
     bool spawned;
     NetworkManager networkManager;
 
@@ -98,6 +101,7 @@ public class OnlineArenaSpawner : MonoBehaviour
         SpawnFurniture(furnitureNightstandPrefab, ArenaPhysicsProps.Nightstand);
         SpawnFurniture(furnitureCoatRackPrefab, ArenaPhysicsProps.CoatRack);
         SpawnUmbrella();
+        SpawnBat();
 
         spawned = true;
     }
@@ -135,6 +139,8 @@ public class OnlineArenaSpawner : MonoBehaviour
             furnitureCoatRackPrefab = set.CoatRack.GetComponent<NetworkObject>();
         if (umbrellaPrefab == null && set.Umbrella != null)
             umbrellaPrefab = set.Umbrella.GetComponent<NetworkObject>();
+        if (batPrefab == null && set.Bat != null)
+            batPrefab = set.Bat.GetComponent<NetworkObject>();
     }
 
     void SpawnUmbrella()
@@ -145,6 +151,27 @@ public class OnlineArenaSpawner : MonoBehaviour
         ArenaPhysicsProps.FurnitureSpec spec = ArenaPhysicsProps.Umbrella;
         NetworkManager nm = InstanceFinder.NetworkManager;
         NetworkObject nob = nm.GetPooledInstantiated(umbrellaPrefab, spec.Position, Quaternion.identity, true);
+        nob.name = spec.Name;
+        nob.transform.SetPositionAndRotation(spec.Position, Quaternion.identity);
+        if (nob.TryGetComponent(out Rigidbody body))
+            body.mass = spec.Mass;
+        ArenaPhysicsProps.WriteRigidbodyPose(nob.gameObject, spec.Position, Quaternion.identity);
+        Physics.SyncTransforms();
+        nm.ServerManager.Spawn(nob);
+        if (nob.TryGetComponent(out NetworkPhysicsProp prop))
+            prop.SetColor(spec.Color);
+        else
+            ArenaBuilder.ApplyColor(nob.gameObject, spec.Color);
+    }
+
+    void SpawnBat()
+    {
+        if (batPrefab == null)
+            return;
+
+        ArenaPhysicsProps.FurnitureSpec spec = ArenaPhysicsProps.Bat;
+        NetworkManager nm = InstanceFinder.NetworkManager;
+        NetworkObject nob = nm.GetPooledInstantiated(batPrefab, spec.Position, Quaternion.identity, true);
         nob.name = spec.Name;
         nob.transform.SetPositionAndRotation(spec.Position, Quaternion.identity);
         if (nob.TryGetComponent(out Rigidbody body))
