@@ -1973,6 +1973,7 @@ MonoBehaviour:
   stairAssistSpeed: 7
   drawGroundProbeGizmos: 1
   cameraPivot: {fileID: 6182681072762561738}
+  knockbackDecay: 8
 --- !u!114 &1528214745406039892
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2009,6 +2010,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerGrab
   grabDistance: 3
   holdDistance: 1.5
+  inventoryHoldDistance: 0.5
   maxGrabMass: 25
   maxPushMass: 8
   pushForce: 80

@@ -13,6 +13,9 @@ public class PlayerGrab : MonoBehaviour
 {
     [SerializeField] float grabDistance = 3f;
     [SerializeField] float holdDistance = 1.8f;
+    [SerializeField]
+    [Tooltip("Distancia de sujeción de herramientas de inventario (paraguas, bate, etc.).")]
+    float inventoryHoldDistance = 1f;
 
     [Header("Mass Limits")]
     [SerializeField]
@@ -540,7 +543,7 @@ public class PlayerGrab : MonoBehaviour
     {
         Transform cam = playerCamera.transform;
         Quaternion rot = cam.rotation;
-        Vector3 holdPoint = cam.position + cam.forward * holdDistance;
+        Vector3 holdPoint = cam.position + cam.forward * inventoryHoldDistance;
         holdPoint = HeldObjectHoldQuery.PushOutsidePlayerCapsule(
             holdPoint,
             controller,

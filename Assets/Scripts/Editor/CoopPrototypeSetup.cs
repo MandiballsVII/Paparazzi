@@ -183,6 +183,9 @@ public static class CoopPrototypeSetup
 
         SerializedObject grabSo = new SerializedObject(grabMotor);
         grabSo.FindProperty("holdDistance").floatValue = 2.2f;
+        SerializedProperty inventoryHold = grabSo.FindProperty("inventoryHoldDistance");
+        if (inventoryHold != null)
+            inventoryHold.floatValue = 1f;
         grabSo.ApplyModifiedPropertiesWithoutUndo();
 
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(player, PlayerPrefabPath);

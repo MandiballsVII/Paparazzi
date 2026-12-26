@@ -26,6 +26,9 @@ public static class NetworkPlayerGrabSetup
             var so = new SerializedObject(grab);
             so.FindProperty("grabDistance").floatValue = 3f;
             so.FindProperty("holdDistance").floatValue = 2.2f;
+            SerializedProperty inventoryHold = so.FindProperty("inventoryHoldDistance");
+            if (inventoryHold != null)
+                inventoryHold.floatValue = 1f;
             so.FindProperty("maxGrabMass").floatValue = 25f;
             so.FindProperty("holdNetworkSyncInterval").floatValue = 0.05f;
             so.ApplyModifiedPropertiesWithoutUndo();
