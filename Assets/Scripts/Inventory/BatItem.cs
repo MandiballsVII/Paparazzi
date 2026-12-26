@@ -28,6 +28,15 @@ public class BatItem : InventoryItem
 
     [Header("Hit")]
     [SerializeField] float hitForce = 11f;
+    [SerializeField]
+    [Tooltip("Masa a la que hitForce se aplica tal cual. Más masa = menos velocidad.")]
+    float hitReferenceMass = 2f;
+    [SerializeField]
+    [Tooltip("Velocidad mínima al golpear props muy pesados.")]
+    float hitMinSpeed = 0.45f;
+    [SerializeField]
+    [Tooltip("Velocidad máxima al golpear props muy ligeros.")]
+    float hitMaxSpeed = 18f;
     [SerializeField] [Range(0f, 0.5f)] float hitForceRandom = 0.12f;
     [SerializeField]
     [Tooltip("Componente vertical del lanzamiento (0 = horizontal, 1 = 45° aprox.).")]
@@ -273,7 +282,7 @@ public class BatItem : InventoryItem
         if (!hitIds.Add(id))
             return;
 
-        body.AddForce(BuildLaunchVelocity(hitForce), ForceMode.VelocityChange);
+        body.AddForce(BuildLaunchVelocity(ResolvePropHitSpeed(body.mass)), ForceMode.VelocityChange);
     }
 
     void TryHitPlayer(PlayerHealth targetHealth)
@@ -299,6 +308,16 @@ public class BatItem : InventoryItem
 
         if (targetHealth.TryGetComponent(out PlayerMovement motor))
             motor.ApplyKnockback(knock);
+    }
+
+    float ResolvePropHitSpeed(float mass)
+    {
+        float safeMass = Mathf.Max(0.01f, mass);
+        float reference = Mathf.Max(0.01f, hitReferenceMass);
+        float speed = hitForce * (reference / safeMass);
+        float minSpeed = Mathf.Max(0f, hitMinSpeed);
+        float maxSpeed = Mathf.Max(minSpeed, hitMaxSpeed);
+        return Mathf.Clamp(speed, minSpeed, maxSpeed);
     }
 
     Vector3 BuildLaunchVelocity(float baseForce)

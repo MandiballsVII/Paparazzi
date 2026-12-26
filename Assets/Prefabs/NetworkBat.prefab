@@ -182,6 +182,9 @@ MonoBehaviour:
   hitWindowStart: 0.28
   hitWindowEnd: 0.76
   hitForce: 11
+  hitReferenceMass: 2
+  hitMinSpeed: 0.45
+  hitMaxSpeed: 18
   hitForceRandom: 0.12
   launchUp: 0.32
   launchUpRandom: 0.1
