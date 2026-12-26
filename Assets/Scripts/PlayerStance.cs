@@ -62,6 +62,8 @@ public class PlayerStance : MonoBehaviour
     void Awake()
     {
         controller = GetComponent<CharacterController>();
+        if (!TryGetComponent(out PlayerHitbox _))
+            gameObject.AddComponent<PlayerHitbox>();
         EnsureBodyVisual();
 
         if (cameraPivot == null)
@@ -127,6 +129,9 @@ public class PlayerStance : MonoBehaviour
             // Compensa el escalado desde el centro para que los pies no floten.
             bodyVisual.localPosition = new Vector3(0f, centerY, 0f);
         }
+
+        if (TryGetComponent(out PlayerHitbox hitbox))
+            hitbox.SyncSize();
     }
 
     bool CanStandUp()

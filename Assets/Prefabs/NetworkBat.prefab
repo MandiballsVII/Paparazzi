@@ -186,8 +186,6 @@ MonoBehaviour:
   hitMinSpeed: 0.45
   hitMaxSpeed: 18
   hitForceRandom: 0.12
-  launchUp: 0.32
-  launchUpRandom: 0.1
   playerKnockback: 7.5
   playerDamage: 10
   hitRadius: 0.12

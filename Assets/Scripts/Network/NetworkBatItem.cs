@@ -14,23 +14,25 @@ public class NetworkBatItem : NetworkBehaviour
         TryGetComponent(out bat);
     }
 
-    public void ServerSwing()
+    public void ServerSwing(Vector3 aim)
     {
         if (!IsServerInitialized || bat == null)
             return;
+
+        bat.SetSwingAim(aim);
         // El owner ya predijo el swing en local; no reiniciar en host.
-        if (!bat.IsSwinging && !bat.TryStartSwing())
+        if (!bat.IsSwinging && !bat.TryStartSwing(aim))
             return;
 
-        PlaySwingObserversRpc();
+        PlaySwingObserversRpc(aim);
     }
 
     [ObserversRpc]
-    void PlaySwingObserversRpc()
+    void PlaySwingObserversRpc(Vector3 aim)
     {
         if (bat == null)
             TryGetComponent(out bat);
         if (bat != null)
-            bat.PlayRemoteSwing();
+            bat.PlayRemoteSwing(aim);
     }
 }

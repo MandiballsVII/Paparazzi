@@ -65,6 +65,7 @@ public class NetworkPlayerController : NetworkBehaviour
         AlignCapsuleWithMesh();
         EnsureFaceIndicator();
         EnsureStance();
+        EnsureHitbox();
         EnsureHands();
 
         if (cameraPivot == null)
@@ -143,6 +144,14 @@ public class NetworkPlayerController : NetworkBehaviour
     {
         if (!TryGetComponent(out stance))
             stance = gameObject.AddComponent<PlayerStance>();
+    }
+
+    void EnsureHitbox()
+    {
+        if (!TryGetComponent(out PlayerHitbox hitbox))
+            hitbox = gameObject.AddComponent<PlayerHitbox>();
+        hitbox.EnsureCapsule();
+        hitbox.SyncSize();
     }
 
     void EnsureHands()

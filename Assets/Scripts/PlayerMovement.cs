@@ -127,6 +127,8 @@ public class PlayerMovement : MonoBehaviour
         knockbackVelocity += velocity;
         if (velocity.y > 0f)
             this.velocity.y = Mathf.Max(this.velocity.y, velocity.y);
+        else if (velocity.y < 0f)
+            this.velocity.y = Mathf.Min(this.velocity.y, velocity.y);
     }
 
     public void Initialize(Transform pivot, Camera camera)
@@ -224,7 +226,11 @@ public class PlayerMovement : MonoBehaviour
         }
 
         if (pauseMenu != null && pauseMenu.IsOpen)
+        {
+            jumpQueued = false;
+            ApplyPausedKnockback();
             return;
+        }
 
         UpdateCrouch();
         Look();
@@ -280,6 +286,29 @@ public class PlayerMovement : MonoBehaviour
 
         transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         cameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+    }
+
+    void ApplyPausedKnockback()
+    {
+        if (controller == null || !controller.enabled)
+            return;
+
+        float dt = Time.deltaTime;
+        bool grounded = controller.isGrounded;
+        Vector3 knockHorizontal = new Vector3(knockbackVelocity.x, 0f, knockbackVelocity.z);
+        if (knockHorizontal.sqrMagnitude > 0.0001f)
+            controller.Move(knockHorizontal * dt);
+
+        knockbackVelocity = Vector3.MoveTowards(
+            knockbackVelocity,
+            Vector3.zero,
+            knockbackDecay * dt);
+
+        if (grounded && velocity.y < 0f)
+            velocity.y = -2f;
+
+        velocity.y += gravity * dt;
+        controller.Move(velocity * dt);
     }
 
     void Move(bool allowInput)

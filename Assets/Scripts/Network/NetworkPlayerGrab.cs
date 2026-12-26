@@ -78,7 +78,7 @@ public class NetworkPlayerGrab : NetworkBehaviour
         grab.NetworkHoldSyncHandler = (pos, rot) => UpdateHoldServerRpc(pos, rot);
         grab.NetworkRotateSyncHandler = (axis, scrollUnits) => RotateHoldServerRpc(axis, scrollUnits);
         grab.SoftPushDynamicHandler = SoftPushDynamicFromMotor;
-        grab.NetworkUseHandler = UseHeldServerRpc;
+        grab.NetworkUseHandler = aim => UseHeldServerRpc(aim);
         grab.GrabActive = true;
         grab.RebindActionsForPrivateAsset();
         hooksWired = true;
@@ -226,7 +226,7 @@ public class NetworkPlayerGrab : NetworkBehaviour
     }
 
     [ServerRpc]
-    void UseHeldServerRpc()
+    void UseHeldServerRpc(Vector3 aim)
     {
         if (heldObject == null)
             return;
@@ -237,7 +237,7 @@ public class NetworkPlayerGrab : NetworkBehaviour
         }
 
         if (heldObject.TryGetComponent(out NetworkBatItem bat))
-            bat.ServerSwing();
+            bat.ServerSwing(aim);
     }
 
     [ServerRpc]

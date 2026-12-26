@@ -134,7 +134,7 @@ public class PlayerGrab : MonoBehaviour
     public Action<Vector3, Quaternion> NetworkHoldSyncHandler { get; set; }
     public Action<float, float> NetworkRotateSyncHandler { get; set; }
     public Action<Rigidbody, Vector3> SoftPushDynamicHandler { get; set; }
-    public Action NetworkUseHandler { get; set; }
+    public Action<Vector3> NetworkUseHandler { get; set; }
 
     public void ClearNetworkHandlers()
     {
@@ -212,7 +212,7 @@ public class PlayerGrab : MonoBehaviour
 
         SetInventoryHeld(body, true);
         if (body.TryGetComponent(out BatItem bat))
-            bat.BindWielder(transform);
+            BindBat(bat);
         RefreshIgnoredCollisions();
         RefreshMoveLock();
     }
@@ -518,17 +518,18 @@ public class PlayerGrab : MonoBehaviour
         if (heldBody == null || !HoldItemInfo.IsInventoryTool(heldBody))
             return false;
 
+        Vector3 aim = ResolveAimDirection();
         if (heldBody.TryGetComponent(out BatItem bat))
         {
-            bat.BindWielder(transform);
-            bat.TryStartSwing();
+            BindBat(bat);
+            bat.TryStartSwing(aim);
             if (NetworkUseHandler != null)
-                NetworkUseHandler.Invoke();
+                NetworkUseHandler.Invoke(aim);
             return true;
         }
 
         if (NetworkUseHandler != null)
-            NetworkUseHandler.Invoke();
+            NetworkUseHandler.Invoke(aim);
         else if (heldBody.TryGetComponent(out InventoryItem item))
             item.Use();
 
@@ -547,7 +548,7 @@ public class PlayerGrab : MonoBehaviour
 
         if (heldBody.TryGetComponent(out BatItem bat))
         {
-            bat.BindWielder(transform);
+            BindBat(bat);
             bat.SetHoldBase(holdPoint);
             bat.GetHeldPose(transform, holdPoint, out holdPoint, out rot);
         }
@@ -560,6 +561,22 @@ public class PlayerGrab : MonoBehaviour
             nextHoldNetworkSyncTime = Time.time + holdNetworkSyncInterval;
             NetworkHoldSyncHandler.Invoke(holdPoint, rot);
         }
+    }
+
+    void BindBat(BatItem bat)
+    {
+        if (bat == null)
+            return;
+
+        Transform aim = playerCamera != null ? playerCamera.transform : null;
+        bat.BindWielder(transform, aim);
+    }
+
+    Vector3 ResolveAimDirection()
+    {
+        if (playerCamera != null)
+            return playerCamera.transform.forward;
+        return transform.forward;
     }
 
     public bool TryGetHeldUmbrella(out UmbrellaItem umbrella)

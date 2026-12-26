@@ -38,10 +38,6 @@ public class BatItem : InventoryItem
     [Tooltip("Velocidad máxima al golpear props muy ligeros.")]
     float hitMaxSpeed = 18f;
     [SerializeField] [Range(0f, 0.5f)] float hitForceRandom = 0.12f;
-    [SerializeField]
-    [Tooltip("Componente vertical del lanzamiento (0 = horizontal, 1 = 45° aprox.).")]
-    float launchUp = 0.32f;
-    [SerializeField] [Range(0f, 0.5f)] float launchUpRandom = 0.1f;
     [SerializeField] float playerKnockback = 7.5f;
     [SerializeField] float playerDamage = 10f;
     [SerializeField] float hitRadius = 0.12f;
@@ -50,11 +46,13 @@ public class BatItem : InventoryItem
     static readonly Collider[] HitBuffer = new Collider[24];
 
     Transform wielder;
+    Transform aimSource;
     bool swinging;
     bool swingFromRight;
     float swingTime;
     float swingT;
     Vector3 holdBase;
+    Vector3 swingAim = Vector3.forward;
     bool hasHoldBase;
 
     public bool IsSwinging => swinging;
@@ -64,16 +62,38 @@ public class BatItem : InventoryItem
         TryStartSwing();
     }
 
-    public void BindWielder(Transform player)
+    public void BindWielder(Transform player, Transform aim = null)
     {
         wielder = player;
+        if (aim != null)
+            aimSource = aim;
+    }
+
+    public Vector3 CaptureAim()
+    {
+        if (aimSource != null)
+            return aimSource.forward.normalized;
+        if (wielder != null)
+            return wielder.forward.normalized;
+        return Vector3.forward;
+    }
+
+    public void SetSwingAim(Vector3 aim)
+    {
+        swingAim = aim.sqrMagnitude > 0.0001f ? aim.normalized : Vector3.forward;
     }
 
     public bool TryStartSwing()
     {
+        return TryStartSwing(CaptureAim());
+    }
+
+    public bool TryStartSwing(Vector3 aim)
+    {
         if (!IsHeld || swinging)
             return false;
 
+        SetSwingAim(aim);
         swinging = true;
         swingTime = 0f;
         hitIds.Clear();
@@ -83,9 +103,15 @@ public class BatItem : InventoryItem
 
     public void PlayRemoteSwing()
     {
+        PlayRemoteSwing(CaptureAim());
+    }
+
+    public void PlayRemoteSwing(Vector3 aim)
+    {
         if (swinging)
             return;
 
+        SetSwingAim(aim);
         swinging = true;
         swingTime = 0f;
         hitIds.Clear();
@@ -144,7 +170,9 @@ public class BatItem : InventoryItem
         swingTime = 0f;
         swingT = 0f;
         wielder = null;
+        aimSource = null;
         hasHoldBase = false;
+        swingAim = Vector3.forward;
         hitIds.Clear();
     }
 
@@ -167,15 +195,18 @@ public class BatItem : InventoryItem
 
     void LateUpdate()
     {
-        if (!IsHeld || wielder == null || !hasHoldBase)
+        if (!IsHeld || wielder == null)
             return;
 
-        GetHeldPose(wielder, holdBase, out Vector3 pos, out Quaternion rot);
-        transform.SetPositionAndRotation(pos, rot);
-        if (TryGetComponent(out Rigidbody body))
+        if (hasHoldBase)
         {
-            body.position = pos;
-            body.rotation = rot;
+            GetHeldPose(wielder, holdBase, out Vector3 pos, out Quaternion rot);
+            transform.SetPositionAndRotation(pos, rot);
+            if (TryGetComponent(out Rigidbody body))
+            {
+                body.position = pos;
+                body.rotation = rot;
+            }
         }
 
         if (swinging && swingT >= hitWindowStart && swingT <= hitWindowEnd && CanResolveHits())
@@ -212,8 +243,20 @@ public class BatItem : InventoryItem
         Vector3 dir = Quaternion.Euler(0f, yaw + angle, 0f) * Vector3.forward;
         dir.y = 0f;
         if (dir.sqrMagnitude < 0.0001f)
-            return Vector3.forward;
-        return dir.normalized;
+            dir = Vector3.forward;
+        dir.Normalize();
+
+        Vector3 aimFlat = swingAim;
+        aimFlat.y = 0f;
+        if (aimFlat.sqrMagnitude < 0.0001f)
+            aimFlat = Vector3.forward;
+        aimFlat.Normalize();
+
+        float pitchDeg = -Mathf.Asin(Mathf.Clamp(swingAim.y, -1f, 1f)) * Mathf.Rad2Deg;
+        Vector3 pitchAxis = Vector3.Cross(Vector3.up, aimFlat);
+        if (pitchAxis.sqrMagnitude < 0.0001f)
+            pitchAxis = Vector3.right;
+        return (Quaternion.AngleAxis(pitchDeg, pitchAxis.normalized) * dir).normalized;
     }
 
     float GetBatHalfLength()
@@ -241,7 +284,7 @@ public class BatItem : InventoryItem
             hitRadius,
             HitBuffer,
             Physics.DefaultRaycastLayers,
-            QueryTriggerInteraction.Ignore);
+            QueryTriggerInteraction.Collide);
 
         Transform ownerRoot = wielder != null ? wielder : transform;
         for (int i = 0; i < count; i++)
@@ -269,6 +312,9 @@ public class BatItem : InventoryItem
             TryHitPlayer(playerHealth);
             return;
         }
+
+        if (col.isTrigger)
+            return;
 
         Rigidbody body = col.attachedRigidbody;
         if (body == null || body.isKinematic)
@@ -323,10 +369,7 @@ public class BatItem : InventoryItem
     Vector3 BuildLaunchVelocity(float baseForce)
     {
         float force = baseForce * (1f + Random.Range(-hitForceRandom, hitForceRandom));
-        float up = Mathf.Max(0f, launchUp * (1f + Random.Range(-launchUpRandom, launchUpRandom)));
-        Vector3 flat = GetSwingDirection();
-        Vector3 dir = (flat + Vector3.up * up).normalized;
-        return dir * force;
+        return GetSwingDirection() * force;
     }
 
     Vector3 GetSwingDirection()
@@ -341,16 +384,33 @@ public class BatItem : InventoryItem
             arcT = Mathf.InverseLerp(windUp, strikeEnd, swingT);
 
         Vector3 barrelDir = GetBarrelDirection(yaw, arcT);
+        Vector3 aimFlat = swingAim;
+        aimFlat.y = 0f;
+        if (aimFlat.sqrMagnitude < 0.0001f)
+            aimFlat = basis.forward;
+        aimFlat.y = 0f;
+        if (aimFlat.sqrMagnitude < 0.0001f)
+            aimFlat = Vector3.forward;
+        aimFlat.Normalize();
+
         Vector3 tangent = Vector3.Cross(Vector3.up, barrelDir);
+        tangent.y = 0f;
+        if (tangent.sqrMagnitude < 0.0001f)
+            tangent = Vector3.Cross(Vector3.up, aimFlat);
         if (swingFromRight)
             tangent = -tangent;
+        tangent.Normalize();
 
-        Vector3 forward = basis.forward;
-        forward.y = 0f;
-        Vector3 dir = (tangent.normalized * 0.35f + forward.normalized * 0.85f);
+        Vector3 flat = tangent * 0.35f + aimFlat * 0.85f;
+        if (flat.sqrMagnitude < 0.0001f)
+            flat = aimFlat;
+        flat.y = 0f;
+        flat.Normalize();
+
+        float pitch = Mathf.Asin(Mathf.Clamp(swingAim.y, -1f, 1f));
+        Vector3 dir = flat * Mathf.Cos(pitch) + Vector3.up * Mathf.Sin(pitch);
         if (dir.sqrMagnitude < 0.0001f)
-            dir = basis.forward;
-        dir.y = 0f;
+            dir = swingAim;
         return dir.normalized;
     }
 

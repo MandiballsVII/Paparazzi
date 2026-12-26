@@ -165,6 +165,7 @@ public static class CoopPrototypeSetup
         NetworkPlayerController netController = player.AddComponent<NetworkPlayerController>();
         PlayerGrab grabMotor = player.AddComponent<PlayerGrab>();
         player.AddComponent<NetworkPlayerGrab>();
+        player.AddComponent<PlayerHitbox>();
         player.AddComponent<PerceptionTarget>();
         player.AddComponent<FootstepNoiseEmitter>();
 
