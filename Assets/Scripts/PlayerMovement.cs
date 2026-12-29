@@ -99,6 +99,11 @@ public class PlayerMovement : MonoBehaviour
     bool crouchToggleLatched;
     bool motorActive = true;
     bool moveLocked;
+    bool rodPulling;
+    Vector3 rodPullTarget;
+    Transform rodPullFollow;
+    float rodPullSpeed = 12f;
+    float rodPullArrive = 0.7f;
     Vector3 knockbackVelocity;
     [SerializeField] float knockbackDecay = 8f;
 
@@ -120,6 +125,24 @@ public class PlayerMovement : MonoBehaviour
     {
         get => moveLocked;
         set => moveLocked = value;
+    }
+
+    public bool IsRodPulling => rodPulling;
+
+    public void BeginRodPull(Vector3 target, Transform follow, float speed, float arriveDistance)
+    {
+        rodPulling = true;
+        rodPullTarget = target;
+        rodPullFollow = follow;
+        rodPullSpeed = Mathf.Max(0.1f, speed);
+        rodPullArrive = Mathf.Max(0.15f, arriveDistance);
+        jumpQueued = false;
+    }
+
+    public void EndRodPull()
+    {
+        rodPulling = false;
+        rodPullFollow = null;
     }
 
     public void ApplyKnockback(Vector3 velocity)
@@ -228,12 +251,22 @@ public class PlayerMovement : MonoBehaviour
         if (pauseMenu != null && pauseMenu.IsOpen)
         {
             jumpQueued = false;
-            ApplyPausedKnockback();
+            if (rodPulling)
+                ApplyRodPullMove();
+            else
+                ApplyPausedKnockback();
+            return;
+        }
+
+        Look();
+        if (rodPulling)
+        {
+            jumpQueued = false;
+            ApplyRodPullMove();
             return;
         }
 
         UpdateCrouch();
-        Look();
         if (moveLocked)
         {
             jumpQueued = false;
@@ -286,6 +319,27 @@ public class PlayerMovement : MonoBehaviour
 
         transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         cameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+    }
+
+    void ApplyRodPullMove()
+    {
+        if (controller == null || !controller.enabled)
+            return;
+
+        Vector3 target = rodPullFollow != null
+            ? rodPullFollow.position + rodPullFollow.forward * 1.1f
+            : rodPullTarget;
+        if (rodPullFollow != null)
+            target.y = rodPullFollow.position.y;
+
+        Vector3 toTarget = target - transform.position;
+        float dist = toTarget.magnitude;
+        if (dist <= rodPullArrive)
+            return;
+
+        float dt = Time.deltaTime;
+        Vector3 step = toTarget.normalized * Mathf.Min(rodPullSpeed * dt, dist - rodPullArrive);
+        controller.Move(step);
     }
 
     void ApplyPausedKnockback()

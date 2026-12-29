@@ -454,6 +454,49 @@ public class NetworkPlayerController : NetworkBehaviour
                 "Tools → Paparazzi → Setup NetworkPlayer Health HUD.");
     }
 
+    public void ServerApplyRodPull(Vector3 target, Transform follow, float speed, float arriveDistance)
+    {
+        if (!IsServerInitialized)
+            return;
+        if (Owner != null && Owner.IsValid)
+            TargetRodPull(Owner, target, follow, speed, arriveDistance);
+        else if (movement != null)
+            movement.BeginRodPull(target, follow, speed, arriveDistance);
+    }
+
+    public void ServerEndRodPull()
+    {
+        if (!IsServerInitialized)
+            return;
+        if (Owner != null && Owner.IsValid)
+            TargetEndRodPull(Owner);
+        else if (movement != null)
+            movement.EndRodPull();
+    }
+
+    [TargetRpc]
+    void TargetRodPull(
+        FishNet.Connection.NetworkConnection conn,
+        Vector3 target,
+        Transform follow,
+        float speed,
+        float arriveDistance)
+    {
+        if (movement == null)
+            TryGetComponent(out movement);
+        if (movement != null)
+            movement.BeginRodPull(target, follow, speed, arriveDistance);
+    }
+
+    [TargetRpc]
+    void TargetEndRodPull(FishNet.Connection.NetworkConnection conn)
+    {
+        if (movement == null)
+            TryGetComponent(out movement);
+        if (movement != null)
+            movement.EndRodPull();
+    }
+
     public void ServerApplyBatKnockback(Vector3 velocity)
     {
         if (!IsServerInitialized)

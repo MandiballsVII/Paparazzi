@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using FishNet.Object;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -105,6 +106,14 @@ public class PlayerGrab : MonoBehaviour
     public bool IsHolding => heldBody != null;
     public Rigidbody HeldBody => heldBody;
 
+    static readonly Dictionary<Rigidbody, PlayerGrab> holders = new();
+
+    public static bool TryGetHolder(Rigidbody body, out PlayerGrab grab)
+    {
+        grab = null;
+        return body != null && holders.TryGetValue(body, out grab) && grab != null;
+    }
+
     /// <summary>
     /// Llevando un prop de casa (lift activo): aplica ralentización de movimiento.
     /// Inventario futuro: HoldItemInfo.InventoryTool → false.
@@ -179,6 +188,7 @@ public class PlayerGrab : MonoBehaviour
             ReleaseHold(Vector3.zero, restorePhysics: physicsConfiguredByUs);
 
         heldBody = body;
+        RegisterHolder(body);
         heldCollider = HeldObjectHoldQuery.ResolvePrimaryCollider(body, col);
         localCarry = null;
         networkCarry = null;
@@ -189,6 +199,7 @@ public class PlayerGrab : MonoBehaviour
         {
             if (!carry.TryRegister(this, maxGrabMass))
             {
+                UnregisterHolder(heldBody);
                 heldBody = null;
                 heldCollider = null;
                 networkCarry = null;
@@ -216,12 +227,15 @@ public class PlayerGrab : MonoBehaviour
         SetInventoryHeld(body, true);
         if (body.TryGetComponent(out BatItem bat))
             BindBat(bat);
+        if (body.TryGetComponent(out FishingRodItem rod))
+            BindRod(rod);
         RefreshIgnoredCollisions();
         RefreshMoveLock();
     }
 
     public void ReleaseHold(Vector3 impulse, bool restorePhysics)
     {
+        UnregisterHolder(heldBody);
         ClearIgnoredCollisions();
         SetInventoryHeld(heldBody, false);
 
@@ -493,6 +507,9 @@ public class PlayerGrab : MonoBehaviour
 
         if (heldBody != null)
         {
+            if (IsCasterRodBusy())
+                return;
+
             DropHeld(Vector3.zero);
             return;
         }
@@ -510,6 +527,9 @@ public class PlayerGrab : MonoBehaviour
         if (health != null && health.IsDead)
             return;
 
+        if (IsCasterRodBusy())
+            return;
+
         if (TryUseHeldInventoryItem())
             return;
 
@@ -522,6 +542,24 @@ public class PlayerGrab : MonoBehaviour
             return false;
 
         Vector3 aim = ResolveAimDirection();
+        if (heldBody.TryGetComponent(out FishingRodItem rod))
+        {
+            if (movement == null)
+                TryGetComponent(out movement);
+            if (movement != null && movement.IsRodPulling)
+                return true;
+            if (rod.IsBusy)
+                return true;
+
+            BindRod(rod);
+            bool simulate = !heldBody.TryGetComponent(out NetworkObject rodNob) || !rodNob.IsSpawned
+                            || FishNet.InstanceFinder.IsServerStarted;
+            rod.TryCast(aim, simulate);
+            if (NetworkUseHandler != null)
+                NetworkUseHandler.Invoke(aim);
+            return true;
+        }
+
         if (heldBody.TryGetComponent(out BatItem bat))
         {
             BindBat(bat);
@@ -555,6 +593,12 @@ public class PlayerGrab : MonoBehaviour
             bat.SetHoldBase(holdPoint);
             bat.GetHeldPose(transform, holdPoint, out holdPoint, out rot);
         }
+        else if (heldBody.TryGetComponent(out FishingRodItem rod))
+        {
+            BindRod(rod);
+            rod.SetHoldBase(holdPoint);
+            rod.GetHeldPose(transform, holdPoint, out holdPoint, out rot);
+        }
 
         if (networkCarry == null)
             ApplyHoldPose(heldBody, holdPoint, rot);
@@ -564,6 +608,34 @@ public class PlayerGrab : MonoBehaviour
             nextHoldNetworkSyncTime = Time.time + holdNetworkSyncInterval;
             NetworkHoldSyncHandler.Invoke(holdPoint, rot);
         }
+    }
+
+    void BindRod(FishingRodItem rod)
+    {
+        if (rod == null)
+            return;
+
+        Transform aim = playerCamera != null ? playerCamera.transform : null;
+        rod.BindWielder(transform, aim);
+    }
+
+    bool IsCasterRodBusy()
+    {
+        return heldBody != null
+               && heldBody.TryGetComponent(out FishingRodItem rod)
+               && rod.IsBusy;
+    }
+
+    void RegisterHolder(Rigidbody body)
+    {
+        if (body != null)
+            holders[body] = this;
+    }
+
+    void UnregisterHolder(Rigidbody body)
+    {
+        if (body != null && holders.TryGetValue(body, out PlayerGrab grab) && grab == this)
+            holders.Remove(body);
     }
 
     void BindBat(BatItem bat)
@@ -596,6 +668,9 @@ public class PlayerGrab : MonoBehaviour
 
     void DropHeld(Vector3 impulse)
     {
+        if (IsCasterRodBusy())
+            return;
+
         if (NetworkDropHandler != null)
             NetworkDropHandler.Invoke(impulse);
         else

@@ -18,6 +18,7 @@ public static class ArenaPhysicsProps
     public const string CoatRackPrefabPath = "Assets/Prefabs/NetworkFurnitureCoatRack.prefab";
     public const string UmbrellaPrefabPath = "Assets/Prefabs/NetworkUmbrella.prefab";
     public const string BatPrefabPath = "Assets/Prefabs/NetworkBat.prefab";
+    public const string FishingRodPrefabPath = "Assets/Prefabs/NetworkFishingRod.prefab";
 
     public readonly struct BoxSpec
     {
@@ -114,6 +115,8 @@ public static class ArenaPhysicsProps
         new Vector3(5.2f, 0.4f, -3.6f), 1f, new Color(0.15f, 0.15f, 0.18f), "Umbrella");
     public static readonly FurnitureSpec Bat = new(
         new Vector3(5.2f, 0.5f, -4.5f), 1.4f, new Color(0.55f, 0.35f, 0.18f), "Bat");
+    public static readonly FurnitureSpec FishingRod = new(
+        new Vector3(5.2f, 0.7f, -5.5f), 1.2f, new Color(0.2f, 0.45f, 0.55f), "FishingRod");
 
     public struct PrefabSet
     {
@@ -128,6 +131,7 @@ public static class ArenaPhysicsProps
         public GameObject CoatRack;
         public GameObject Umbrella;
         public GameObject Bat;
+        public GameObject FishingRod;
     }
 
     public static PrefabSet ResolvePrefabs(
@@ -172,9 +176,11 @@ public static class ArenaPhysicsProps
 #endif
         GameObject umbrella = null;
         GameObject bat = null;
+        GameObject fishingRod = null;
 #if UNITY_EDITOR
         umbrella = LoadGo(UmbrellaPrefabPath);
         bat = LoadGo(BatPrefabPath);
+        fishingRod = LoadGo(FishingRodPrefabPath);
 #endif
         return new PrefabSet
         {
@@ -188,7 +194,8 @@ public static class ArenaPhysicsProps
             Nightstand = nightstand,
             CoatRack = coatRack,
             Umbrella = umbrella,
-            Bat = bat
+            Bat = bat,
+            FishingRod = fishingRod
         };
     }
 
@@ -244,6 +251,30 @@ public static class ArenaPhysicsProps
         SpawnLocalFurniture(parent, prefabs.CoatRack, CoatRack);
         SpawnLocalUmbrella(parent, prefabs.Umbrella);
         SpawnLocalBat(parent, prefabs.Bat);
+        SpawnLocalFishingRod(parent, prefabs.FishingRod);
+    }
+
+    static void SpawnLocalFishingRod(Transform parent, GameObject prefab)
+    {
+        if (prefab == null)
+        {
+            Debug.LogWarning("[ArenaPhysicsProps] Falta prefab de FishingRod.");
+            return;
+        }
+
+        Vector3 position = FishingRod.Position;
+        GameObject go = InstantiateOffline(prefab, parent, position, Quaternion.identity);
+        if (go == null)
+            return;
+
+        FinalizeLocalProp(
+            go,
+            FishingRod.Name,
+            position,
+            Quaternion.identity,
+            prefab.transform.localScale,
+            FishingRod.Mass,
+            FishingRod.Color);
     }
 
     static void SpawnLocalBat(Transform parent, GameObject prefab)

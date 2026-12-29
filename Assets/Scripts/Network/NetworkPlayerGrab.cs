@@ -22,6 +22,7 @@ public class NetworkPlayerGrab : NetworkBehaviour
     bool usingSharedCarry;
 
     public bool IsHolding => isHolding.Value;
+    public NetworkObject HeldObject => heldObject;
 
     void Awake()
     {
@@ -210,6 +211,8 @@ public class NetworkPlayerGrab : NetworkBehaviour
         SetInventoryHeld(target, true);
         if (target.TryGetComponent(out BatItem bat))
             bat.BindWielder(transform);
+        if (target.TryGetComponent(out FishingRodItem fishingRod))
+            fishingRod.BindWielder(transform);
         isHolding.Value = true;
 
         if (IsOwner && grab != null)
@@ -238,6 +241,9 @@ public class NetworkPlayerGrab : NetworkBehaviour
 
         if (heldObject.TryGetComponent(out NetworkBatItem bat))
             bat.ServerSwing(aim);
+
+        if (heldObject.TryGetComponent(out NetworkFishingRodItem fishingRod))
+            fishingRod.ServerCast(aim);
     }
 
     [ServerRpc]
@@ -285,6 +291,11 @@ public class NetworkPlayerGrab : NetworkBehaviour
 
     void ForceDrop(Vector3 impulse)
     {
+        if (heldObject != null
+            && heldObject.TryGetComponent(out FishingRodItem busyRod)
+            && busyRod.IsBusy)
+            return;
+
         if (heldObject != null)
         {
             if (heldObject.TryGetComponent(out NetworkUmbrellaItem umbrella))

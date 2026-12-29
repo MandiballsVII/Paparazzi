@@ -39,6 +39,9 @@ public class OnlineArenaSpawner : MonoBehaviour
     [SerializeField]
     NetworkObject batPrefab;
 
+    [SerializeField]
+    NetworkObject fishingRodPrefab;
+
     bool spawned;
     NetworkManager networkManager;
 
@@ -102,6 +105,7 @@ public class OnlineArenaSpawner : MonoBehaviour
         SpawnFurniture(furnitureCoatRackPrefab, ArenaPhysicsProps.CoatRack);
         SpawnUmbrella();
         SpawnBat();
+        SpawnFishingRod();
 
         spawned = true;
     }
@@ -141,6 +145,8 @@ public class OnlineArenaSpawner : MonoBehaviour
             umbrellaPrefab = set.Umbrella.GetComponent<NetworkObject>();
         if (batPrefab == null && set.Bat != null)
             batPrefab = set.Bat.GetComponent<NetworkObject>();
+        if (fishingRodPrefab == null && set.FishingRod != null)
+            fishingRodPrefab = set.FishingRod.GetComponent<NetworkObject>();
     }
 
     void SpawnUmbrella()
@@ -172,6 +178,27 @@ public class OnlineArenaSpawner : MonoBehaviour
         ArenaPhysicsProps.FurnitureSpec spec = ArenaPhysicsProps.Bat;
         NetworkManager nm = InstanceFinder.NetworkManager;
         NetworkObject nob = nm.GetPooledInstantiated(batPrefab, spec.Position, Quaternion.identity, true);
+        nob.name = spec.Name;
+        nob.transform.SetPositionAndRotation(spec.Position, Quaternion.identity);
+        if (nob.TryGetComponent(out Rigidbody body))
+            body.mass = spec.Mass;
+        ArenaPhysicsProps.WriteRigidbodyPose(nob.gameObject, spec.Position, Quaternion.identity);
+        Physics.SyncTransforms();
+        nm.ServerManager.Spawn(nob);
+        if (nob.TryGetComponent(out NetworkPhysicsProp prop))
+            prop.SetColor(spec.Color);
+        else
+            ArenaBuilder.ApplyColor(nob.gameObject, spec.Color);
+    }
+
+    void SpawnFishingRod()
+    {
+        if (fishingRodPrefab == null)
+            return;
+
+        ArenaPhysicsProps.FurnitureSpec spec = ArenaPhysicsProps.FishingRod;
+        NetworkManager nm = InstanceFinder.NetworkManager;
+        NetworkObject nob = nm.GetPooledInstantiated(fishingRodPrefab, spec.Position, Quaternion.identity, true);
         nob.name = spec.Name;
         nob.transform.SetPositionAndRotation(spec.Position, Quaternion.identity);
         if (nob.TryGetComponent(out Rigidbody body))
