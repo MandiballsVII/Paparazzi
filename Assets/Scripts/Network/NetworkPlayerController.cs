@@ -466,12 +466,27 @@ public class NetworkPlayerController : NetworkBehaviour
 
     public void ServerEndRodPull()
     {
+        ServerEndRodPull(false, 0f, 8f);
+    }
+
+    public void ServerEndRodPull(bool keepInertia, float inertiaScale, float inertiaDecay)
+    {
         if (!IsServerInitialized)
             return;
         if (Owner != null && Owner.IsValid)
-            TargetEndRodPull(Owner);
+            TargetEndRodPull(Owner, keepInertia, inertiaScale, inertiaDecay);
         else if (movement != null)
-            movement.EndRodPull();
+            movement.EndRodPull(keepInertia, inertiaScale, inertiaDecay);
+    }
+
+    public void ServerSetRodAttractSlow(bool enabled, float multiplier)
+    {
+        if (!IsServerInitialized)
+            return;
+        if (Owner != null && Owner.IsValid)
+            TargetRodAttractSlow(Owner, enabled, multiplier);
+        else if (movement != null)
+            movement.SetRodAttractSlow(enabled, multiplier);
     }
 
     [TargetRpc]
@@ -489,12 +504,25 @@ public class NetworkPlayerController : NetworkBehaviour
     }
 
     [TargetRpc]
-    void TargetEndRodPull(FishNet.Connection.NetworkConnection conn)
+    void TargetEndRodPull(
+        FishNet.Connection.NetworkConnection conn,
+        bool keepInertia,
+        float inertiaScale,
+        float inertiaDecay)
     {
         if (movement == null)
             TryGetComponent(out movement);
         if (movement != null)
-            movement.EndRodPull();
+            movement.EndRodPull(keepInertia, inertiaScale, inertiaDecay);
+    }
+
+    [TargetRpc]
+    void TargetRodAttractSlow(FishNet.Connection.NetworkConnection conn, bool enabled, float multiplier)
+    {
+        if (movement == null)
+            TryGetComponent(out movement);
+        if (movement != null)
+            movement.SetRodAttractSlow(enabled, multiplier);
     }
 
     public void ServerApplyBatKnockback(Vector3 velocity)

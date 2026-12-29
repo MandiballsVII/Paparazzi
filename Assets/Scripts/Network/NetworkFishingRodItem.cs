@@ -43,7 +43,9 @@ public class NetworkFishingRodItem : NetworkBehaviour
     {
         if (!IsServerInitialized || rod == null)
             return;
-        if (rod.State == FishingRodItem.RodState.Idle)
+        if (rod.IsBusy)
+            rod.TryCancel();
+        else
             rod.TryCast(aim, simulate: true);
         ServerPublish(rod.State, rod.CurrentPullKind, rod.HookPosition);
     }

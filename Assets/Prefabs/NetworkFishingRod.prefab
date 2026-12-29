@@ -182,6 +182,9 @@ MonoBehaviour:
   arriveDistance: 0.7
   maxPullMass: 25
   ceilingSkin: 0.55
+  attractMoveMultiplier: 0.5
+  cancelInertia: 1
+  cancelInertiaDecay: 8
   rodLength: 1.4
   castPitchDegrees: 42
   linePoints: 8

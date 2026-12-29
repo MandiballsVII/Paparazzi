@@ -33,8 +33,22 @@ public class FishingRodItem : InventoryItem
     [Header("Pull")]
     [SerializeField] float pullSpeed = 12f;
     [SerializeField] float arriveDistance = 0.7f;
-    [SerializeField] float maxPullMass = 25f;
+    [SerializeField]
+    [Tooltip("Si mass > esto, un solo jugador no puede atraerlo: cuenta como pared.")]
+    float maxPullMass = 25f;
     [SerializeField] float ceilingSkin = 0.55f;
+    [SerializeField]
+    [Range(0.05f, 1f)]
+    [Tooltip("Velocidad del pescador mientras atrae un objeto o jugador (1 = walk).")]
+    float attractMoveMultiplier = 0.5f;
+    [SerializeField]
+    [Range(0f, 1.5f)]
+    [Tooltip("Al cancelar el Spider-Man, fracción de la velocidad del tirón que se conserva.")]
+    float cancelInertia = 1f;
+    [SerializeField]
+    [Min(0.1f)]
+    [Tooltip("Frenado de la inercia al cancelar el desplazamiento hacia el ancla.")]
+    float cancelInertiaDecay = 8f;
 
     [Header("Pose")]
     [SerializeField] float rodLength = 1.4f;
@@ -63,6 +77,7 @@ public class FishingRodItem : InventoryItem
     Rigidbody attractBody;
     PlayerMovement attractMotor;
     PlayerMovement spiderMotor;
+    bool endingWithCancel;
 
     Transform hookVisual;
     LineRenderer line;
@@ -100,6 +115,17 @@ public class FishingRodItem : InventoryItem
     {
         holdBase = baseHoldPoint;
         hasHoldBase = true;
+    }
+
+    public bool TryCancel()
+    {
+        if (!IsBusy)
+            return false;
+
+        endingWithCancel = true;
+        FinishCast();
+        endingWithCancel = false;
+        return true;
     }
 
     public bool TryCast(Vector3 aim, bool simulate)
@@ -285,6 +311,12 @@ public class FishingRodItem : InventoryItem
         }
 
         Rigidbody body = col.attachedRigidbody;
+        if (body != null && !HoldItemInfo.IsInventoryTool(body) && body.mass > maxPullMass)
+        {
+            BeginSpider();
+            return;
+        }
+
         if (body != null && HoldItemInfo.IsInventoryTool(body))
         {
             if (TryGetHolderHealth(body, out PlayerHealth inventoryHolder))
@@ -305,12 +337,6 @@ public class FishingRodItem : InventoryItem
                 return;
             }
 
-            if (body.mass > maxPullMass)
-            {
-                BeginSpider();
-                return;
-            }
-
             BeginAttractBody(body, body.transform);
             return;
         }
@@ -318,12 +344,6 @@ public class FishingRodItem : InventoryItem
         if (body != null && TryGetHolderHealth(body, out PlayerHealth kinematicHolder))
         {
             BeginAttractPlayer(kinematicHolder);
-            return;
-        }
-
-        if (body != null && body.mass > maxPullMass)
-        {
-            BeginSpider();
             return;
         }
 
@@ -378,6 +398,7 @@ public class FishingRodItem : InventoryItem
 
         Vector3 dest = GetAttractDestination();
         ApplyPlayerPull(targetHealth, dest, attractTarget);
+        SetCasterAttractSlow(true);
     }
 
     void BeginAttractBody(Rigidbody body, Transform target)
@@ -392,6 +413,8 @@ public class FishingRodItem : InventoryItem
             body.isKinematic = true;
             body.useGravity = false;
         }
+
+        SetCasterAttractSlow(true);
     }
 
     void BeginSpider()
@@ -494,9 +517,25 @@ public class FishingRodItem : InventoryItem
             motor.BeginRodPull(dest, null, pullSpeed, arriveDistance);
     }
 
+    void SetCasterAttractSlow(bool enabled)
+    {
+        if (wielder == null)
+            return;
+
+        if (wielder.TryGetComponent(out NetworkPlayerController net) && net.IsSpawned)
+        {
+            net.ServerSetRodAttractSlow(enabled, attractMoveMultiplier);
+            return;
+        }
+
+        if (wielder.TryGetComponent(out PlayerMovement motor))
+            motor.SetRodAttractSlow(enabled, attractMoveMultiplier);
+    }
+
     void FinishCast()
     {
         EndPullMotors();
+        SetCasterAttractSlow(false);
         state = RodState.Idle;
         pullKind = PullKind.None;
         castPose = false;
@@ -516,20 +555,27 @@ public class FishingRodItem : InventoryItem
 
     void EndPullMotors()
     {
+        bool keepInertia = endingWithCancel && pullKind == PullKind.Spider;
+        float inertia = cancelInertia;
+        float decay = cancelInertiaDecay;
+
         if (attractMotor != null)
-            attractMotor.EndRodPull();
+            attractMotor.EndRodPull(false, inertia, decay);
         if (spiderMotor != null)
-            spiderMotor.EndRodPull();
+            spiderMotor.EndRodPull(keepInertia, inertia, decay);
+
+        if (wielder != null && wielder.TryGetComponent(out PlayerMovement selfMotor))
+            selfMotor.EndRodPull(keepInertia, inertia, decay);
 
         if (attractTarget != null
             && attractTarget.TryGetComponent(out NetworkPlayerController net)
             && net.IsSpawned)
-            net.ServerEndRodPull();
+            net.ServerEndRodPull(false, inertia, decay);
 
         if (wielder != null
             && wielder.TryGetComponent(out NetworkPlayerController selfNet)
             && selfNet.IsSpawned)
-            selfNet.ServerEndRodPull();
+            selfNet.ServerEndRodPull(keepInertia, inertia, decay);
     }
 
     bool CanSimulate()

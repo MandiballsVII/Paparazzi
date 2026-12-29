@@ -527,9 +527,6 @@ public class PlayerGrab : MonoBehaviour
         if (health != null && health.IsDead)
             return;
 
-        if (IsCasterRodBusy())
-            return;
-
         if (TryUseHeldInventoryItem())
             return;
 
@@ -546,14 +543,25 @@ public class PlayerGrab : MonoBehaviour
         {
             if (movement == null)
                 TryGetComponent(out movement);
-            if (movement != null && movement.IsRodPulling)
-                return true;
-            if (rod.IsBusy)
-                return true;
 
             BindRod(rod);
-            bool simulate = !heldBody.TryGetComponent(out NetworkObject rodNob) || !rodNob.IsSpawned
-                            || FishNet.InstanceFinder.IsServerStarted;
+            bool networked = heldBody.TryGetComponent(out NetworkObject rodNob) && rodNob.IsSpawned;
+            bool simulate = !networked || FishNet.InstanceFinder.IsServerStarted;
+            if (rod.IsBusy)
+            {
+                // Host/server cancela en el RPC; el cliente predice.
+                // El pescador en Spider-Man también está en IsRodPulling: cancelar igual.
+                if (!simulate || !networked)
+                    rod.TryCancel();
+                if (NetworkUseHandler != null)
+                    NetworkUseHandler.Invoke(aim);
+                return true;
+            }
+
+            // Pescado por otro: no lanzar una segunda caña.
+            if (movement != null && movement.IsRodPulling)
+                return true;
+
             rod.TryCast(aim, simulate);
             if (NetworkUseHandler != null)
                 NetworkUseHandler.Invoke(aim);

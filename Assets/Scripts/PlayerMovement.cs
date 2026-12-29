@@ -104,8 +104,12 @@ public class PlayerMovement : MonoBehaviour
     Transform rodPullFollow;
     float rodPullSpeed = 12f;
     float rodPullArrive = 0.7f;
+    Vector3 lastRodPullVelocity;
+    bool rodAttractSlow;
+    float rodAttractMultiplier = 0.5f;
     Vector3 knockbackVelocity;
     [SerializeField] float knockbackDecay = 8f;
+    float knockbackDecayOverride = -1f;
 
     public Camera PlayerCamera { get; private set; }
 
@@ -141,8 +145,26 @@ public class PlayerMovement : MonoBehaviour
 
     public void EndRodPull()
     {
+        EndRodPull(false, 0f, knockbackDecay);
+    }
+
+    public void EndRodPull(bool keepInertia, float inertiaScale, float inertiaDecay)
+    {
+        if (keepInertia && rodPulling && lastRodPullVelocity.sqrMagnitude > 0.0001f)
+        {
+            ApplyKnockback(lastRodPullVelocity * Mathf.Max(0f, inertiaScale));
+            knockbackDecayOverride = Mathf.Max(0.1f, inertiaDecay);
+        }
+
         rodPulling = false;
         rodPullFollow = null;
+        lastRodPullVelocity = Vector3.zero;
+    }
+
+    public void SetRodAttractSlow(bool enabled, float multiplier)
+    {
+        rodAttractSlow = enabled;
+        rodAttractMultiplier = Mathf.Clamp(multiplier, 0.05f, 1f);
     }
 
     public void ApplyKnockback(Vector3 velocity)
@@ -339,6 +361,7 @@ public class PlayerMovement : MonoBehaviour
 
         float dt = Time.deltaTime;
         Vector3 step = toTarget.normalized * Mathf.Min(rodPullSpeed * dt, dist - rodPullArrive);
+        lastRodPullVelocity = dt > 0.0001f ? step / dt : toTarget.normalized * rodPullSpeed;
         controller.Move(step);
     }
 
@@ -353,10 +376,13 @@ public class PlayerMovement : MonoBehaviour
         if (knockHorizontal.sqrMagnitude > 0.0001f)
             controller.Move(knockHorizontal * dt);
 
+        float decay = knockbackDecayOverride > 0f ? knockbackDecayOverride : knockbackDecay;
         knockbackVelocity = Vector3.MoveTowards(
             knockbackVelocity,
             Vector3.zero,
-            knockbackDecay * dt);
+            decay * dt);
+        if (knockbackVelocity.sqrMagnitude <= 0.0001f)
+            knockbackDecayOverride = -1f;
 
         if (grounded && velocity.y < 0f)
             velocity.y = -2f;
@@ -391,14 +417,16 @@ public class PlayerMovement : MonoBehaviour
 
             bool encumbered = grab != null && grab.IsEncumbered;
             bool umbrellaGliding = IsUmbrellaGliding(grounded);
-            bool penalized = crouching || encumbered;
+            bool penalized = crouching || encumbered || rodAttractSlow;
             bool canSprint = !penalized && !umbrellaGliding;
             speed = (canSprint && sprintAction.IsPressed()) ? sprintSpeed : walkSpeed;
-            if (penalized)
+            if (crouching || encumbered)
             {
                 float mult = stance != null ? stance.CrouchMoveMultiplier : 0.5f;
                 speed *= mult;
             }
+            else if (rodAttractSlow)
+                speed *= rodAttractMultiplier;
         }
 
         // Stair check usa wish (o forward). Debe ir antes de anular el movimiento.
@@ -423,10 +451,13 @@ public class PlayerMovement : MonoBehaviour
         if (horizontal.sqrMagnitude > 0.0001f || stairUp > 0f)
             controller.Move((horizontal * dt) + Vector3.up * stairUp);
 
+        float decay = knockbackDecayOverride > 0f ? knockbackDecayOverride : knockbackDecay;
         knockbackVelocity = Vector3.MoveTowards(
             knockbackVelocity,
             Vector3.zero,
-            knockbackDecay * dt);
+            decay * dt);
+        if (knockbackVelocity.sqrMagnitude <= 0.0001f)
+            knockbackDecayOverride = -1f;
 
         if (jumpQueued && grounded && !crouching && !onSteep && allowInput)
             velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
