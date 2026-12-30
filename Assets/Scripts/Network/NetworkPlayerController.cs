@@ -461,7 +461,10 @@ public class NetworkPlayerController : NetworkBehaviour
         if (Owner != null && Owner.IsValid)
             TargetRodPull(Owner, target, follow, speed, arriveDistance);
         else if (movement != null)
+        {
+            movement.ClearRodPullBlock();
             movement.BeginRodPull(target, follow, speed, arriveDistance);
+        }
     }
 
     public void ServerEndRodPull()
@@ -476,7 +479,10 @@ public class NetworkPlayerController : NetworkBehaviour
         if (Owner != null && Owner.IsValid)
             TargetEndRodPull(Owner, keepInertia, inertiaScale, inertiaDecay);
         else if (movement != null)
+        {
             movement.EndRodPull(keepInertia, inertiaScale, inertiaDecay);
+            movement.ClearRodPullBlock();
+        }
     }
 
     public void ServerSetRodAttractSlow(bool enabled, float multiplier)
@@ -513,7 +519,10 @@ public class NetworkPlayerController : NetworkBehaviour
         if (movement == null)
             TryGetComponent(out movement);
         if (movement != null)
+        {
             movement.EndRodPull(keepInertia, inertiaScale, inertiaDecay);
+            movement.ClearRodPullBlock();
+        }
     }
 
     [TargetRpc]

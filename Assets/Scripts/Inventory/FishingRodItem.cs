@@ -514,7 +514,10 @@ public class FishingRodItem : InventoryItem
         }
 
         if (health.TryGetComponent(out PlayerMovement motor))
+        {
+            motor.ClearRodPullBlock();
             motor.BeginRodPull(dest, null, pullSpeed, arriveDistance);
+        }
     }
 
     void SetCasterAttractSlow(bool enabled)

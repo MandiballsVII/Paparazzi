@@ -100,6 +100,7 @@ public class PlayerMovement : MonoBehaviour
     bool motorActive = true;
     bool moveLocked;
     bool rodPulling;
+    bool rodPullBeginBlocked;
     Vector3 rodPullTarget;
     Transform rodPullFollow;
     float rodPullSpeed = 12f;
@@ -135,12 +136,20 @@ public class PlayerMovement : MonoBehaviour
 
     public void BeginRodPull(Vector3 target, Transform follow, float speed, float arriveDistance)
     {
+        if (rodPullBeginBlocked)
+            return;
+
         rodPulling = true;
         rodPullTarget = target;
         rodPullFollow = follow;
         rodPullSpeed = Mathf.Max(0.1f, speed);
         rodPullArrive = Mathf.Max(0.15f, arriveDistance);
         jumpQueued = false;
+    }
+
+    public void ClearRodPullBlock()
+    {
+        rodPullBeginBlocked = false;
     }
 
     public void EndRodPull()
@@ -159,6 +168,8 @@ public class PlayerMovement : MonoBehaviour
         rodPulling = false;
         rodPullFollow = null;
         lastRodPullVelocity = Vector3.zero;
+        // Evita que un TargetRodPull tardío reactive el tirón y duplique la inercia.
+        rodPullBeginBlocked = true;
     }
 
     public void SetRodAttractSlow(bool enabled, float multiplier)
