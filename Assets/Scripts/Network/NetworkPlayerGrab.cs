@@ -80,6 +80,7 @@ public class NetworkPlayerGrab : NetworkBehaviour
         grab.NetworkRotateSyncHandler = (axis, scrollUnits) => RotateHoldServerRpc(axis, scrollUnits);
         grab.SoftPushDynamicHandler = SoftPushDynamicFromMotor;
         grab.NetworkUseHandler = aim => UseHeldServerRpc(aim);
+        grab.NetworkRodCancelHandler = () => CancelRodServerRpc();
         grab.GrabActive = true;
         grab.RebindActionsForPrivateAsset();
         hooksWired = true;
@@ -244,6 +245,15 @@ public class NetworkPlayerGrab : NetworkBehaviour
 
         if (heldObject.TryGetComponent(out NetworkFishingRodItem fishingRod))
             fishingRod.ServerCast(aim);
+    }
+
+    [ServerRpc]
+    void CancelRodServerRpc()
+    {
+        if (heldObject == null)
+            return;
+        if (heldObject.TryGetComponent(out NetworkFishingRodItem fishingRod))
+            fishingRod.ServerCancel();
     }
 
     [ServerRpc]

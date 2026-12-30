@@ -43,10 +43,22 @@ public class NetworkFishingRodItem : NetworkBehaviour
     {
         if (!IsServerInitialized || rod == null)
             return;
+
+        // El host ya lanzó en local sobre la misma instancia: no tratar IsBusy como cancel.
+        if (!rod.IsBusy)
+            rod.TryCast(aim, simulate: true);
+
+        ServerPublish(rod.State, rod.CurrentPullKind, rod.HookPosition);
+    }
+
+    public void ServerCancel()
+    {
+        if (!IsServerInitialized || rod == null)
+            return;
+
         if (rod.IsBusy)
             rod.TryCancel();
-        else
-            rod.TryCast(aim, simulate: true);
+
         ServerPublish(rod.State, rod.CurrentPullKind, rod.HookPosition);
     }
 

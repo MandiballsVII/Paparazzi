@@ -147,6 +147,7 @@ public class PlayerGrab : MonoBehaviour
     public Action<float, float> NetworkRotateSyncHandler { get; set; }
     public Action<Rigidbody, Vector3> SoftPushDynamicHandler { get; set; }
     public Action<Vector3> NetworkUseHandler { get; set; }
+    public Action NetworkRodCancelHandler { get; set; }
 
     public void ClearNetworkHandlers()
     {
@@ -156,6 +157,7 @@ public class PlayerGrab : MonoBehaviour
         NetworkRotateSyncHandler = null;
         SoftPushDynamicHandler = null;
         NetworkUseHandler = null;
+        NetworkRodCancelHandler = null;
     }
 
     public void RebindActionsForPrivateAsset()
@@ -549,12 +551,11 @@ public class PlayerGrab : MonoBehaviour
             bool simulate = !networked || FishNet.InstanceFinder.IsServerStarted;
             if (rod.IsBusy)
             {
-                // Host/server cancela en el RPC; el cliente predice.
-                // El pescador en Spider-Man también está en IsRodPulling: cancelar igual.
+                // El cliente predice el corte. Host/server cancela en CancelRodServerRpc.
                 if (!simulate || !networked)
                     rod.TryCancel();
-                if (NetworkUseHandler != null)
-                    NetworkUseHandler.Invoke(aim);
+                if (NetworkRodCancelHandler != null)
+                    NetworkRodCancelHandler.Invoke();
                 return true;
             }
 
