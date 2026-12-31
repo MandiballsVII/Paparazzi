@@ -493,6 +493,9 @@ public static class LobbyPlayerTransfer
         if (!go.TryGetComponent(out PlayerStamina _))
             go.AddComponent<PlayerStamina>();
 
+        if (!go.TryGetComponent(out PlayerChiliEffect _))
+            go.AddComponent<PlayerChiliEffect>();
+
         if (!go.TryGetComponent(out PlayerRagdoll _))
             go.AddComponent<PlayerRagdoll>();
 

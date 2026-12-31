@@ -2028,6 +2028,7 @@ GameObject:
   - component: {fileID: 8225527610823516864}
   - component: {fileID: 6148293750182736401}
   - component: {fileID: 7283649102837465012}
+  - component: {fileID: 8391746502837465013}
   m_Layer: 0
   m_Name: NetworkPlayer
   m_TagString: Untagged
@@ -2453,3 +2454,17 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerFilmRoll
   maxPhotos: 12
+--- !u!114 &8391746502837465013
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9006363252777286974}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b2d9f5a38c7e4f0b82d4e6f8a3195c23, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerChiliEffect
+  standSearchRadius: 2.5
+  standSearchStep: 0.2

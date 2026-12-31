@@ -71,6 +71,7 @@ public class PlayerMovement : MonoBehaviour
     PlayerHealth health;
     PlayerStamina stamina;
     PlayerGrab grab;
+    PlayerChiliEffect chili;
     InputAction moveAction;
     InputAction lookAction;
     InputAction jumpAction;
@@ -119,6 +120,11 @@ public class PlayerMovement : MonoBehaviour
     public Action<Rigidbody, Vector3> SoftPushHandler { get; set; }
 
     public event Action<bool> CrouchChanged;
+
+    public void NotifyCrouchChanged(bool crouching)
+    {
+        CrouchChanged?.Invoke(crouching);
+    }
 
     public bool MotorActive
     {
@@ -325,16 +331,22 @@ public class PlayerMovement : MonoBehaviour
         if (stance == null)
             return;
 
+        if (chili == null)
+            TryGetComponent(out chili);
+        bool chiliActive = chili != null && chili.IsActive;
+
         if (crouchToggleAction != null && crouchToggleAction.WasPressedThisFrame())
             crouchToggleLatched = !crouchToggleLatched;
 
         bool holdCrouch = crouchAction != null && crouchAction.IsPressed();
-        bool wantCrouch = holdCrouch || crouchToggleLatched;
+        bool wantCrouch = !chiliActive && (holdCrouch || crouchToggleLatched);
+        if (chiliActive)
+            crouchToggleLatched = false;
         bool before = stance.IsCrouching;
         stance.SetCrouching(wantCrouch);
 
         // Techo: no pudo levantarse → mantener latch de toggle.
-        if (!wantCrouch && stance.IsCrouching)
+        if (!chiliActive && !wantCrouch && stance.IsCrouching)
             crouchToggleLatched = true;
 
         if (stance.IsCrouching != before)
@@ -435,25 +447,30 @@ public class PlayerMovement : MonoBehaviour
             if (grab == null)
                 TryGetComponent(out grab);
 
+            if (chili == null)
+                TryGetComponent(out chili);
+            bool chiliActive = chili != null && chili.IsActive;
+
             bool encumbered = grab != null && grab.IsEncumbered;
             bool umbrellaGliding = IsUmbrellaGliding(grounded);
-            bool penalized = crouching || encumbered || rodAttractSlow;
+            bool penalized = !chiliActive && (crouching || encumbered || rodAttractSlow);
             bool canSprint = !penalized && !umbrellaGliding;
-            if (stamina != null && !stamina.CanSprint)
+            if (!chiliActive && stamina != null && !stamina.CanSprint)
                 canSprint = false;
 
-            bool sprinting = canSprint
-                             && sprintAction.IsPressed()
-                             && wish.sqrMagnitude > 0.0001f;
+            bool moving = wish.sqrMagnitude > 0.0001f;
+            bool sprinting = chiliActive
+                ? moving
+                : canSprint && sprintAction.IsPressed() && moving;
             speed = sprinting ? sprintSpeed : walkSpeed;
             if (stamina != null)
-                stamina.SetSprinting(sprinting);
-            if (crouching || encumbered)
+                stamina.SetSprinting(!chiliActive && sprinting);
+            if (!chiliActive && (crouching || encumbered))
             {
                 float mult = stance != null ? stance.CrouchMoveMultiplier : 0.5f;
                 speed *= mult;
             }
-            else if (rodAttractSlow)
+            else if (!chiliActive && rodAttractSlow)
                 speed *= rodAttractMultiplier;
         }
 

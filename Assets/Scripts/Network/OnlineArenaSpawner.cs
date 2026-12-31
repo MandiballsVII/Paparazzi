@@ -42,6 +42,9 @@ public class OnlineArenaSpawner : MonoBehaviour
     [SerializeField]
     NetworkObject fishingRodPrefab;
 
+    [SerializeField]
+    NetworkObject chiliPrefab;
+
     bool spawned;
     NetworkManager networkManager;
 
@@ -106,6 +109,7 @@ public class OnlineArenaSpawner : MonoBehaviour
         SpawnUmbrella();
         SpawnBat();
         SpawnFishingRod();
+        SpawnChili();
 
         spawned = true;
     }
@@ -147,6 +151,8 @@ public class OnlineArenaSpawner : MonoBehaviour
             batPrefab = set.Bat.GetComponent<NetworkObject>();
         if (fishingRodPrefab == null && set.FishingRod != null)
             fishingRodPrefab = set.FishingRod.GetComponent<NetworkObject>();
+        if (chiliPrefab == null && set.Chili != null)
+            chiliPrefab = set.Chili.GetComponent<NetworkObject>();
     }
 
     void SpawnUmbrella()
@@ -199,6 +205,27 @@ public class OnlineArenaSpawner : MonoBehaviour
         ArenaPhysicsProps.FurnitureSpec spec = ArenaPhysicsProps.FishingRod;
         NetworkManager nm = InstanceFinder.NetworkManager;
         NetworkObject nob = nm.GetPooledInstantiated(fishingRodPrefab, spec.Position, Quaternion.identity, true);
+        nob.name = spec.Name;
+        nob.transform.SetPositionAndRotation(spec.Position, Quaternion.identity);
+        if (nob.TryGetComponent(out Rigidbody body))
+            body.mass = spec.Mass;
+        ArenaPhysicsProps.WriteRigidbodyPose(nob.gameObject, spec.Position, Quaternion.identity);
+        Physics.SyncTransforms();
+        nm.ServerManager.Spawn(nob);
+        if (nob.TryGetComponent(out NetworkPhysicsProp prop))
+            prop.SetColor(spec.Color);
+        else
+            ArenaBuilder.ApplyColor(nob.gameObject, spec.Color);
+    }
+
+    void SpawnChili()
+    {
+        if (chiliPrefab == null)
+            return;
+
+        ArenaPhysicsProps.FurnitureSpec spec = ArenaPhysicsProps.Chili;
+        NetworkManager nm = InstanceFinder.NetworkManager;
+        NetworkObject nob = nm.GetPooledInstantiated(chiliPrefab, spec.Position, Quaternion.identity, true);
         nob.name = spec.Name;
         nob.transform.SetPositionAndRotation(spec.Position, Quaternion.identity);
         if (nob.TryGetComponent(out Rigidbody body))

@@ -459,6 +459,9 @@ public class NetworkPlayerController : NetworkBehaviour
 
         if (!TryGetComponent(out PlayerStamina _))
             gameObject.AddComponent<PlayerStamina>();
+
+        if (!TryGetComponent(out PlayerChiliEffect _))
+            gameObject.AddComponent<PlayerChiliEffect>();
     }
 
     public void ServerApplyRodPull(Vector3 target, Transform follow, float speed, float arriveDistance)

@@ -122,6 +122,8 @@ public class PlayerGrab : MonoBehaviour
     {
         get
         {
+            if (PlayerChiliEffect.IsActiveOn(this))
+                return false;
             if (heldBody == null || !IsCarryLifting())
                 return false;
             return HoldItemInfo.AppliesCarrySlowdownFor(heldBody);
@@ -578,6 +580,24 @@ public class PlayerGrab : MonoBehaviour
             return true;
         }
 
+        if (heldBody.TryGetComponent(out ChiliItem chili))
+        {
+            bool eaten = chili.TryEat(gameObject);
+            if (!eaten)
+                return true;
+
+            if (NetworkUseHandler != null)
+            {
+                NetworkUseHandler.Invoke(aim);
+                return true;
+            }
+
+            GameObject consumed = heldBody.gameObject;
+            ReleaseHold(Vector3.zero, restorePhysics: false);
+            Destroy(consumed);
+            return true;
+        }
+
         if (NetworkUseHandler != null)
             NetworkUseHandler.Invoke(aim);
         else if (heldBody.TryGetComponent(out InventoryItem item))
@@ -673,6 +693,17 @@ public class PlayerGrab : MonoBehaviour
     {
         if (body != null && body.TryGetComponent(out InventoryItem item))
             item.SetHeld(held);
+    }
+
+    /// <summary>
+    /// Chili: suelta props de mundo. Los usables se quedan en mano.
+    /// </summary>
+    public void DropWorldPropIfHolding()
+    {
+        if (heldBody == null || HoldItemInfo.IsInventoryTool(heldBody))
+            return;
+
+        DropHeld(Vector3.zero);
     }
 
     void DropHeld(Vector3 impulse)
@@ -916,6 +947,9 @@ public class PlayerGrab : MonoBehaviour
 
         bool isDeadPlayer = body.TryGetComponent(out PlayerHealth targetHealth) && targetHealth.IsDead;
         if (isDeadPlayer && body.gameObject == gameObject)
+            return;
+
+        if (PlayerChiliEffect.IsActiveOn(this) && !HoldItemInfo.IsInventoryTool(body))
             return;
 
         if (!isDeadPlayer)

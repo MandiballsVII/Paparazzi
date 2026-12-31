@@ -102,6 +102,9 @@ public class NetworkPlayerGrab : NetworkBehaviour
             return true;
 
         bool isDeadPlayer = hit.rigidbody.TryGetComponent(out PlayerHealth targetHealth) && targetHealth.IsDead;
+        if (PlayerChiliEffect.IsActiveOn(this) && !HoldItemInfo.IsInventoryTool(hit.rigidbody))
+            return true;
+
         if (!isDeadPlayer)
         {
             if (hit.rigidbody.TryGetComponent(out NetworkCarryableProp shared))
@@ -181,6 +184,9 @@ public class NetworkPlayerGrab : NetworkBehaviour
         bool isDeadPlayer = target.TryGetComponent(out PlayerHealth targetHealth) && targetHealth.IsDead;
         usingSharedCarry = target.TryGetComponent(out NetworkCarryableProp shared);
 
+        if (PlayerChiliEffect.IsActiveOn(this) && !HoldItemInfo.IsInventoryTool(body))
+            return;
+
         if (!isDeadPlayer)
         {
             if (usingSharedCarry)
@@ -245,6 +251,37 @@ public class NetworkPlayerGrab : NetworkBehaviour
 
         if (heldObject.TryGetComponent(out NetworkFishingRodItem fishingRod))
             fishingRod.ServerCast(aim);
+
+        if (heldObject.TryGetComponent(out NetworkChiliItem chili))
+        {
+            ServerConsumeChili(chili);
+            return;
+        }
+    }
+
+    void ServerConsumeChili(NetworkChiliItem chili)
+    {
+        if (chili == null || heldObject == null)
+            return;
+        if (!heldObject.TryGetComponent(out ChiliItem item))
+            return;
+
+        if (!TryGetComponent(out PlayerChiliEffect effect))
+            effect = gameObject.AddComponent<PlayerChiliEffect>();
+        effect.Apply(item.DurationSeconds, item.EndDamage);
+
+        heldObject = null;
+        usingSharedCarry = false;
+        if (IsServerInitialized)
+        {
+            heldSync.Value = default;
+            isHolding.Value = false;
+        }
+
+        if (grab != null && grab.IsHolding)
+            grab.ReleaseHold(Vector3.zero, restorePhysics: false);
+
+        chili.ServerDespawnConsumed();
     }
 
     [ServerRpc]

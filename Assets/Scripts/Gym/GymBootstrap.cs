@@ -277,6 +277,8 @@ public class GymBootstrap : MonoBehaviour
             }
             if (!instance.TryGetComponent(out PlayerStamina _))
                 instance.AddComponent<PlayerStamina>();
+            if (!instance.TryGetComponent(out PlayerChiliEffect _))
+                instance.AddComponent<PlayerChiliEffect>();
             if (!instance.TryGetComponent(out PlayerFilmRoll filmRoll))
                 filmRoll = instance.AddComponent<PlayerFilmRoll>();
             filmRoll.ResetForRound();

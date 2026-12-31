@@ -134,6 +134,121 @@ public class PlayerStance : MonoBehaviour
             hitbox.SyncSize();
     }
 
+    /// <summary>
+    /// Chili: levantarse aunque haya techo; si no cabe, busca el hueco más cercano.
+    /// </summary>
+    public bool TryForceStand(float searchRadius, float searchStep)
+    {
+        if (!isCrouching)
+            return true;
+
+        if (CanStandUp())
+        {
+            ApplyStance(false, force: false);
+            return true;
+        }
+
+        if (!TryFindStandPosition(searchRadius, searchStep, out Vector3 dest))
+            return false;
+
+        bool hadController = controller != null && controller.enabled;
+        if (hadController)
+            controller.enabled = false;
+        transform.position = dest;
+        if (hadController)
+            controller.enabled = true;
+
+        ApplyStance(false, force: true);
+        return true;
+    }
+
+    bool TryFindStandPosition(float searchRadius, float searchStep, out Vector3 dest)
+    {
+        dest = transform.position;
+        float step = Mathf.Max(0.05f, searchStep);
+        float maxRadius = Mathf.Max(step, searchRadius);
+        Vector3 origin = transform.position;
+
+        for (float radius = step; radius <= maxRadius + 0.001f; radius += step)
+        {
+            int samples = Mathf.Max(8, Mathf.RoundToInt(radius * 16f));
+            for (int i = 0; i < samples; i++)
+            {
+                float angle = (Mathf.PI * 2f * i) / samples;
+                Vector3 candidate = origin + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
+                if (!TrySnapStandPose(candidate, out Vector3 snapped))
+                    continue;
+                if (Mathf.Abs(snapped.y - origin.y) > 0.55f)
+                    continue;
+                if (!CanStandCapsuleAt(snapped))
+                    continue;
+
+                dest = snapped;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    bool TrySnapStandPose(Vector3 candidate, out Vector3 snapped)
+    {
+        snapped = candidate;
+        Vector3 rayOrigin = candidate + Vector3.up * (standHeight + 0.4f);
+        if (!Physics.Raycast(
+                rayOrigin,
+                Vector3.down,
+                out RaycastHit hit,
+                standHeight + 1.2f,
+                ceilingMask,
+                QueryTriggerInteraction.Ignore))
+            return false;
+
+        if (IsOwnCollider(hit.collider))
+            return false;
+
+        snapped.y = hit.point.y + standHeight * 0.5f;
+        return true;
+    }
+
+    bool CanStandCapsuleAt(Vector3 center)
+    {
+        float radius = Mathf.Max(0.05f, 0.25f * 0.9f);
+        if (controller != null)
+            radius = Mathf.Max(0.05f, controller.radius * 0.9f);
+
+        float half = standHeight * 0.5f;
+        Vector3 point1 = center + Vector3.up * (half - radius);
+        Vector3 point2 = center - Vector3.up * (half - radius);
+        int count = Physics.OverlapCapsuleNonAlloc(
+            point1,
+            point2,
+            radius,
+            standOverlapBuffer,
+            ceilingMask,
+            QueryTriggerInteraction.Ignore);
+
+        float feetY = center.y - standHeight * 0.5f;
+        for (int i = 0; i < count; i++)
+        {
+            Collider col = standOverlapBuffer[i];
+            if (col == null || IsOwnCollider(col))
+                continue;
+            if (col.bounds.max.y <= feetY + 0.08f)
+                continue;
+            return false;
+        }
+
+        return true;
+    }
+
+    bool IsOwnCollider(Collider col)
+    {
+        return col != null && (col.transform == transform || col.transform.IsChildOf(transform));
+    }
+
+    static readonly Collider[] standOverlapBuffer = new Collider[24];
+
     bool CanStandUp()
     {
         if (controller == null)
