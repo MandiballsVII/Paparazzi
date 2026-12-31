@@ -161,8 +161,10 @@ public class PlayerMovement : MonoBehaviour
     {
         if (keepInertia && rodPulling && lastRodPullVelocity.sqrMagnitude > 0.0001f)
         {
-            ApplyKnockback(lastRodPullVelocity * Mathf.Max(0f, inertiaScale));
+            // XZ e Y van al knockback: la Y se mueve y frena igual que el horizontal.
+            knockbackVelocity += lastRodPullVelocity * Mathf.Max(0f, inertiaScale);
             knockbackDecayOverride = Mathf.Max(0.1f, inertiaDecay);
+            velocity.y = 0f;
         }
 
         rodPulling = false;
@@ -383,17 +385,20 @@ public class PlayerMovement : MonoBehaviour
 
         float dt = Time.deltaTime;
         bool grounded = controller.isGrounded;
-        Vector3 knockHorizontal = new Vector3(knockbackVelocity.x, 0f, knockbackVelocity.z);
-        if (knockHorizontal.sqrMagnitude > 0.0001f)
-            controller.Move(knockHorizontal * dt);
+        bool rodVerticalCoast = IsRodCancelVerticalCoast();
+        Vector3 knock = knockbackVelocity;
+        if (!rodVerticalCoast)
+            knock.y = 0f;
+        if (knock.sqrMagnitude > 0.0001f)
+            controller.Move(knock * dt);
 
-        float decay = knockbackDecayOverride > 0f ? knockbackDecayOverride : knockbackDecay;
-        knockbackVelocity = Vector3.MoveTowards(
-            knockbackVelocity,
-            Vector3.zero,
-            decay * dt);
-        if (knockbackVelocity.sqrMagnitude <= 0.0001f)
-            knockbackDecayOverride = -1f;
+        DecayKnockback(dt);
+
+        if (rodVerticalCoast)
+        {
+            velocity.y = 0f;
+            return;
+        }
 
         if (grounded && velocity.y < 0f)
             velocity.y = -2f;
@@ -457,18 +462,21 @@ public class PlayerMovement : MonoBehaviour
         if (climbableStepAhead && wish.sqrMagnitude > 0.0001f && stairAssistSpeed > 0f && stairTopHit)
             stairUp = ComputeStairAssistUp(dt);
 
+        bool rodVerticalCoast = IsRodCancelVerticalCoast();
         Vector3 knockHorizontal = new Vector3(knockbackVelocity.x, 0f, knockbackVelocity.z);
         Vector3 horizontal = wish * speed + slideVelocity + knockHorizontal;
-        if (horizontal.sqrMagnitude > 0.0001f || stairUp > 0f)
-            controller.Move((horizontal * dt) + Vector3.up * stairUp);
+        float knockUp = rodVerticalCoast ? knockbackVelocity.y * dt : 0f;
+        if (horizontal.sqrMagnitude > 0.0001f || stairUp > 0f || Mathf.Abs(knockUp) > 0.0001f)
+            controller.Move((horizontal * dt) + Vector3.up * (stairUp + knockUp));
 
-        float decay = knockbackDecayOverride > 0f ? knockbackDecayOverride : knockbackDecay;
-        knockbackVelocity = Vector3.MoveTowards(
-            knockbackVelocity,
-            Vector3.zero,
-            decay * dt);
-        if (knockbackVelocity.sqrMagnitude <= 0.0001f)
-            knockbackDecayOverride = -1f;
+        DecayKnockback(dt);
+
+        if (rodVerticalCoast)
+        {
+            jumpQueued = false;
+            velocity.y = 0f;
+            return;
+        }
 
         if (jumpQueued && grounded && !crouching && !onSteep && allowInput)
             velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
@@ -479,6 +487,22 @@ public class PlayerMovement : MonoBehaviour
         velocity.y += gravity * dt;
         ApplyUmbrellaFallSlow(grounded);
         controller.Move(velocity * dt);
+    }
+
+    bool IsRodCancelVerticalCoast()
+    {
+        return knockbackDecayOverride > 0f && Mathf.Abs(knockbackVelocity.y) > 0.01f;
+    }
+
+    void DecayKnockback(float dt)
+    {
+        float decay = knockbackDecayOverride > 0f ? knockbackDecayOverride : knockbackDecay;
+        knockbackVelocity = Vector3.MoveTowards(
+            knockbackVelocity,
+            Vector3.zero,
+            decay * dt);
+        if (knockbackVelocity.sqrMagnitude <= 0.0001f)
+            knockbackDecayOverride = -1f;
     }
 
     void ApplyUmbrellaFallSlow(bool grounded)
