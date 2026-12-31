@@ -144,17 +144,17 @@ public static class MatchSessionExit
                 continue;
 
             int shots = 0;
-            int albumId = 0;
-            if (player.TryGetComponent(out PlayerPhotoAlbum album) && album != null)
+            int filmRollId = 0;
+            if (player.TryGetComponent(out PlayerFilmRoll filmRoll) && filmRoll != null)
             {
-                shots = album.Count;
-                albumId = album.GetInstanceID();
+                shots = filmRoll.Count;
+                filmRollId = filmRoll.GetInstanceID();
             }
 
             Debug.Log(
                 $"[Extract] Move candidate go={player.name} id={player.GetInstanceID()} " +
                 $"nob={nob.ObjectId} scene={player.gameObject.scene.name} " +
-                $"albumId={albumId} shots={shots} owner={player.IsOwner}");
+                $"filmRollId={filmRollId} shots={shots} owner={player.IsOwner}");
 
             list.Add(nob);
         }

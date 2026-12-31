@@ -4,23 +4,23 @@ using FishNet.Object;
 using UnityEngine;
 
 /// <summary>
-/// Online: cada owner reporta su álbum al server para liquidar dinero compartido.
+/// Online: cada owner reporta su carrete al server para liquidar dinero compartido.
 /// Debe existir en el prefab NetworkPlayer antes del spawn (NetworkBehaviour).
 /// </summary>
 public class PhotoEconomyReporter : NetworkBehaviour
 {
     /// <returns>False si aún no se puede reportar (retry).</returns>
-    public bool SubmitAlbumForSettlement()
+    public bool SubmitFilmRollForSettlement()
     {
-        if (!TryGetComponent(out PlayerPhotoAlbum album))
+        if (!TryGetComponent(out PlayerFilmRoll filmRoll))
         {
             Debug.LogWarning(
-                $"[Economy] Submit sin PlayerPhotoAlbum go={name} id={GetInstanceID()}");
+                $"[Economy] Submit sin PlayerFilmRoll go={name} id={GetInstanceID()}");
             return true;
         }
 
-        RunEconomy.CountAlbum(album, out int controversial, out int famous);
-        LogAlbumSnapshot("Submit", album, controversial, famous);
+        RunEconomy.CountFilmRoll(filmRoll, out int controversial, out int famous);
+        LogFilmRollSnapshot("Submit", filmRoll, controversial, famous);
 
         if (!IsNetworkSessionActive())
             return true;
@@ -52,7 +52,7 @@ public class PhotoEconomyReporter : NetworkBehaviour
             Debug.Log(
                 $"[Economy] Submit via ServerRpc go={name} id={GetInstanceID()} " +
                 $"nob={nob.ObjectId} c={controversial} f={famous}");
-            ReportAlbumServerRpc(controversial, famous);
+            ReportFilmRollServerRpc(controversial, famous);
             return true;
         }
 
@@ -63,7 +63,7 @@ public class PhotoEconomyReporter : NetworkBehaviour
     }
 
     [ServerRpc]
-    void ReportAlbumServerRpc(int controversialCount, int famousCount, NetworkConnection caller = null)
+    void ReportFilmRollServerRpc(int controversialCount, int famousCount, NetworkConnection caller = null)
     {
         Debug.Log(
             $"[Economy] ServerRpc recibido go={name} id={GetInstanceID()} " +
@@ -154,15 +154,15 @@ public class PhotoEconomyReporter : NetworkBehaviour
         NewsBoardPresenter.RefreshAll();
     }
 
-    void LogAlbumSnapshot(string tag, PlayerPhotoAlbum album, int controversial, int famous)
+    void LogFilmRollSnapshot(string tag, PlayerFilmRoll filmRoll, int controversial, int famous)
     {
         int zeroValue = 0;
         int missingEval = 0;
-        if (album != null)
+        if (filmRoll != null)
         {
-            for (int i = 0; i < album.Count; i++)
+            for (int i = 0; i < filmRoll.Count; i++)
             {
-                PhotoShot shot = album.Shots[i];
+                PhotoShot shot = filmRoll.Shots[i];
                 if (shot == null || shot.Evaluation == null)
                 {
                     missingEval++;
@@ -176,7 +176,7 @@ public class PhotoEconomyReporter : NetworkBehaviour
 
         Debug.Log(
             $"[Economy] {tag} go={name} id={GetInstanceID()} scene={gameObject.scene.name} " +
-            $"albumId={(album != null ? album.GetInstanceID() : 0)} shots={album?.Count ?? 0} " +
+            $"filmRollId={(filmRoll != null ? filmRoll.GetInstanceID() : 0)} shots={filmRoll?.Count ?? 0} " +
             $"payC={controversial} payF={famous} zeroValue={zeroValue} missingEval={missingEval} " +
             $"server={IsServerInitialized} client={IsClientInitialized} owner={IsOwner}");
     }

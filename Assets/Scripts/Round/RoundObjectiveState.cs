@@ -48,9 +48,9 @@ public static class RoundObjectiveState
             PlayerHealth health = occupantsInVan[i];
             if (health == null || health.IsDead)
                 continue;
-            if (!health.TryGetComponent(out PlayerPhotoAlbum album))
+            if (!health.TryGetComponent(out PlayerFilmRoll filmRoll))
                 continue;
-            if (album.HasControversialActionShot)
+            if (filmRoll.HasControversialActionShot)
                 return true;
         }
 

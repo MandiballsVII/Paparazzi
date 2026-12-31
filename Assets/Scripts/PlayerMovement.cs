@@ -69,6 +69,7 @@ public class PlayerMovement : MonoBehaviour
     PlayerPauseMenu pauseMenu;
     PlayerStance stance;
     PlayerHealth health;
+    PlayerStamina stamina;
     PlayerGrab grab;
     InputAction moveAction;
     InputAction lookAction;
@@ -218,6 +219,7 @@ public class PlayerMovement : MonoBehaviour
         TryGetComponent(out pauseMenu);
         TryGetComponent(out stance);
         TryGetComponent(out health);
+        TryGetComponent(out stamina);
         TryGetComponent(out grab);
 
         if (cameraPivot == null)
@@ -276,6 +278,8 @@ public class PlayerMovement : MonoBehaviour
             TryGetComponent(out pauseMenu);
         if (health == null)
             TryGetComponent(out health);
+        if (stamina == null)
+            TryGetComponent(out stamina);
 
         if (health != null && health.IsDead)
         {
@@ -435,7 +439,15 @@ public class PlayerMovement : MonoBehaviour
             bool umbrellaGliding = IsUmbrellaGliding(grounded);
             bool penalized = crouching || encumbered || rodAttractSlow;
             bool canSprint = !penalized && !umbrellaGliding;
-            speed = (canSprint && sprintAction.IsPressed()) ? sprintSpeed : walkSpeed;
+            if (stamina != null && !stamina.CanSprint)
+                canSprint = false;
+
+            bool sprinting = canSprint
+                             && sprintAction.IsPressed()
+                             && wish.sqrMagnitude > 0.0001f;
+            speed = sprinting ? sprintSpeed : walkSpeed;
+            if (stamina != null)
+                stamina.SetSprinting(sprinting);
             if (crouching || encumbered)
             {
                 float mult = stance != null ? stance.CrouchMoveMultiplier : 0.5f;

@@ -80,7 +80,7 @@ public class LobbyBootstrap : MonoBehaviour
     static void SettleEconomyLocal()
     {
         RunEconomy.ResetPendingSettlement();
-        RunEconomy.SettleFromAllLocalAlbums();
+        RunEconomy.SettleFromAllLocalFilmRolls();
         NewsBoardPresenter.RefreshAll();
     }
 
@@ -107,14 +107,14 @@ public class LobbyBootstrap : MonoBehaviour
                 if (player == null)
                     continue;
 
-                int shots = player.TryGetComponent(out PlayerPhotoAlbum album) && album != null
-                    ? album.Count
+                int shots = player.TryGetComponent(out PlayerFilmRoll filmRoll) && filmRoll != null
+                    ? filmRoll.Count
                     : -1;
 
                 Debug.Log(
                     $"[Lobby] Settle scan attempt={attempt} go={player.name} id={player.GetInstanceID()} " +
                     $"scene={player.gameObject.scene.name} owner={player.IsOwner} shots={shots} " +
-                    $"albumId={(album != null ? album.GetInstanceID() : 0)}");
+                    $"filmRollId={(filmRoll != null ? filmRoll.GetInstanceID() : 0)}");
 
                 if (!player.IsOwner)
                     continue;
@@ -128,7 +128,7 @@ public class LobbyBootstrap : MonoBehaviour
                     continue;
                 }
 
-                if (!reporter.SubmitAlbumForSettlement())
+                if (!reporter.SubmitFilmRollForSettlement())
                     allReady = false;
             }
 
@@ -137,7 +137,7 @@ public class LobbyBootstrap : MonoBehaviour
         }
 
         if (!submitted)
-            Debug.LogWarning("[Lobby] Timeout reportando álbum para economía online.");
+            Debug.LogWarning("[Lobby] Timeout reportando carrete para economía online.");
 
         NewsBoardPresenter.RefreshAll();
     }

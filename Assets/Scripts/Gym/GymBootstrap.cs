@@ -275,6 +275,11 @@ public class GymBootstrap : MonoBehaviour
                 pause.Initialize(cam);
                 pause.RebindActionsForPrivateAsset();
             }
+            if (!instance.TryGetComponent(out PlayerStamina _))
+                instance.AddComponent<PlayerStamina>();
+            if (!instance.TryGetComponent(out PlayerFilmRoll filmRoll))
+                filmRoll = instance.AddComponent<PlayerFilmRoll>();
+            filmRoll.ResetForRound();
             if (instance.TryGetComponent(out PlayerHealthHud hud))
             {
                 hud.SetLocalHudAllowed(true);

@@ -18,6 +18,12 @@ public class PlayerHealthHud : MonoBehaviour
     TMP_Text healthText;
 
     [SerializeField]
+    TMP_Text staminaText;
+
+    [SerializeField]
+    TMP_Text photosLeftText;
+
+    [SerializeField]
     TMP_Text deadText;
 
     [SerializeField]
@@ -31,6 +37,8 @@ public class PlayerHealthHud : MonoBehaviour
     bool showTestDamageButton = false;
 
     PlayerHealth health;
+    PlayerStamina stamina;
+    PlayerFilmRoll filmRoll;
     bool buttonWired;
     bool localHudAllowed = true;
 
@@ -54,6 +62,8 @@ public class PlayerHealthHud : MonoBehaviour
     void Awake()
     {
         health = GetComponent<PlayerHealth>();
+        TryGetComponent(out stamina);
+        TryGetComponent(out filmRoll);
 
         if (playerCamera == null)
         {
@@ -71,6 +81,10 @@ public class PlayerHealthHud : MonoBehaviour
     {
         if (health == null)
             health = GetComponent<PlayerHealth>();
+        if (stamina == null)
+            TryGetComponent(out stamina);
+        if (filmRoll == null)
+            TryGetComponent(out filmRoll);
 
         if (health != null)
         {
@@ -78,6 +92,12 @@ public class PlayerHealthHud : MonoBehaviour
             health.Died += OnDiedOrRevived;
             health.Revived += OnDiedOrRevived;
         }
+
+        if (stamina != null)
+            stamina.StaminaChanged += OnStaminaChanged;
+
+        if (filmRoll != null)
+            filmRoll.PhotosChanged += OnFilmRollChanged;
 
         WireTestDamageButton();
         RefreshAll();
@@ -92,6 +112,12 @@ public class PlayerHealthHud : MonoBehaviour
             health.Died -= OnDiedOrRevived;
             health.Revived -= OnDiedOrRevived;
         }
+
+        if (stamina != null)
+            stamina.StaminaChanged -= OnStaminaChanged;
+
+        if (filmRoll != null)
+            filmRoll.PhotosChanged -= OnFilmRollChanged;
 
         UnwireTestDamageButton();
     }
@@ -119,8 +145,70 @@ public class PlayerHealthHud : MonoBehaviour
             return;
 
         RefreshHealthLabel(health.CurrentHealth, health.MaxHealth);
+        RefreshStaminaLabel();
+        RefreshPhotosLeftLabel();
         RefreshDeadState();
         ApplyTestDamageVisibility();
+    }
+
+    void OnStaminaChanged(float current, float max)
+    {
+        RefreshStaminaLabel(current, max);
+    }
+
+    void RefreshStaminaLabel()
+    {
+        if (stamina == null)
+            TryGetComponent(out stamina);
+        if (stamina == null)
+            return;
+
+        RefreshStaminaLabel(stamina.Current, stamina.Max);
+    }
+
+    void RefreshStaminaLabel(float current, float max)
+    {
+        BindStaminaText();
+        if (staminaText == null)
+            return;
+
+        staminaText.text = $"{Mathf.CeilToInt(current)}/{Mathf.CeilToInt(max)}";
+    }
+
+    void BindStaminaText()
+    {
+        if (staminaText != null || hudRoot == null)
+            return;
+
+        Transform staminaT = hudRoot.transform.Find("StaminaText");
+        if (staminaT != null)
+            staminaT.TryGetComponent(out staminaText);
+    }
+
+    void OnFilmRollChanged()
+    {
+        RefreshPhotosLeftLabel();
+    }
+
+    void RefreshPhotosLeftLabel()
+    {
+        if (filmRoll == null)
+            TryGetComponent(out filmRoll);
+        BindPhotosLeftText();
+        if (photosLeftText == null || filmRoll == null)
+            return;
+
+        photosLeftText.text = $"{filmRoll.Remaining}/{filmRoll.MaxPhotos}";
+    }
+
+    void BindPhotosLeftText()
+    {
+        if (photosLeftText != null || hudRoot == null)
+            return;
+
+        Transform photosT = hudRoot.transform.Find("TextPhotosLeft");
+        if (photosT != null)
+            photosT.TryGetComponent(out photosLeftText);
     }
 
     void RefreshHealthLabel(float current, float max)
@@ -207,7 +295,11 @@ public class PlayerHealthHud : MonoBehaviour
     void EnsureHud()
     {
         if (healthText != null && hudRoot != null)
+        {
+            BindStaminaText();
+            BindPhotosLeftText();
             return;
+        }
 
         if (playerCamera == null)
             return;
@@ -259,6 +351,14 @@ public class PlayerHealthHud : MonoBehaviour
         Transform deadT = root.transform.Find("DeadText");
         if (deadT != null)
             deadT.TryGetComponent(out deadText);
+
+        Transform staminaT = root.transform.Find("StaminaText");
+        if (staminaT != null)
+            staminaT.TryGetComponent(out staminaText);
+
+        Transform photosT = root.transform.Find("TextPhotosLeft");
+        if (photosT != null)
+            photosT.TryGetComponent(out photosLeftText);
 
         Transform buttonT = root.transform.Find("TestDamageButton");
         if (buttonT != null)

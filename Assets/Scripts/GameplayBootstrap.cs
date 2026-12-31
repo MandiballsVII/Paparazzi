@@ -27,6 +27,8 @@ public class GameplayBootstrap : MonoBehaviour
 
         RoundResultStore.Clear();
         RoundObjectiveState.Clear();
+        PlayerFilmRoll.ResetAllForNewRound();
+        StartCoroutine(ResetFilmRollsAfterSpawn());
         DisableSceneCamera();
         EnsureEscapeVehicleExtract();
         ResolveLevelManager();
@@ -193,6 +195,13 @@ public class GameplayBootstrap : MonoBehaviour
         }
 
         networkManager.gameObject.SetActive(true);
+    }
+
+    System.Collections.IEnumerator ResetFilmRollsAfterSpawn()
+    {
+        yield return null;
+        yield return null;
+        PlayerFilmRoll.ResetAllForNewRound();
     }
 
     void DisableSceneCamera()

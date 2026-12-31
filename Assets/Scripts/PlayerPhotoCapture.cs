@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(PlayerInput))]
-[RequireComponent(typeof(PlayerPhotoAlbum))]
+[RequireComponent(typeof(PlayerFilmRoll))]
 public class PlayerPhotoCapture : MonoBehaviour
 {
     [SerializeField] int photoWidth = 640;
@@ -11,7 +11,7 @@ public class PlayerPhotoCapture : MonoBehaviour
     [SerializeField] Camera playerCamera;
 
     PlayerInput playerInput;
-    PlayerPhotoAlbum album;
+    PlayerFilmRoll filmRoll;
     PlayerPauseMenu pauseMenu;
     PlayerHealth health;
     InputAction photoAction;
@@ -34,7 +34,7 @@ public class PlayerPhotoCapture : MonoBehaviour
     void Awake()
     {
         playerInput = GetComponent<PlayerInput>();
-        album = GetComponent<PlayerPhotoAlbum>();
+        filmRoll = GetComponent<PlayerFilmRoll>();
         TryGetComponent(out pauseMenu);
         TryGetComponent(out health);
 
@@ -99,13 +99,20 @@ public class PlayerPhotoCapture : MonoBehaviour
         if (health != null && health.IsDead)
             return;
 
+        if (filmRoll == null)
+            TryGetComponent(out filmRoll);
+        if (filmRoll != null && !filmRoll.CanCapture)
+            return;
+
         CaptureAndStore();
     }
 
     public Texture2D CaptureAndStore()
     {
-        if (album == null)
-            TryGetComponent(out album);
+        if (filmRoll == null)
+            TryGetComponent(out filmRoll);
+        if (filmRoll != null && !filmRoll.CanCapture)
+            return null;
 
         Texture2D photo = CaptureFrame();
         if (photo == null)
@@ -117,9 +124,9 @@ public class PlayerPhotoCapture : MonoBehaviour
             return null;
         }
 
-        if (album == null)
+        if (filmRoll == null)
         {
-            Debug.LogWarning($"[PhotoCapture] Sin PlayerPhotoAlbum en {name}; foto descartada.");
+            Debug.LogWarning($"[PhotoCapture] Sin PlayerFilmRoll en {name}; foto descartada.");
             Destroy(photo);
             return null;
         }
@@ -135,12 +142,11 @@ public class PlayerPhotoCapture : MonoBehaviour
 
         PhotoEvaluation evaluation = PhotoEvaluator.Evaluate(context);
         var shot = new PhotoShot(photo, evaluation, transform);
-        int before = album.Count;
-        album.AddShot(shot);
-
-        if (album.Count <= before)
+        int before = filmRoll.Count;
+        if (!filmRoll.AddShot(shot) || filmRoll.Count <= before)
         {
-            Debug.LogWarning($"[PhotoCapture] AddShot no aumentó el álbum en {name} (count={album.Count}).");
+            Debug.LogWarning($"[PhotoCapture] AddShot no aumentó el carrete en {name} (count={filmRoll.Count}).");
+            Destroy(photo);
             return null;
         }
 
@@ -182,7 +188,7 @@ public class PlayerPhotoCapture : MonoBehaviour
 
         RenderTexture.active = temporary;
         Texture2D photo = new Texture2D(width, height, TextureFormat.RGB24, false);
-        photo.name = $"Photo_{album.Count + 1}";
+        photo.name = $"Photo_{filmRoll.Count + 1}";
         photo.ReadPixels(new Rect(0f, 0f, width, height), 0, 0);
         photo.Apply(false, false);
 

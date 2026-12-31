@@ -6,7 +6,7 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 [RequireComponent(typeof(PlayerInput))]
-[RequireComponent(typeof(PlayerPhotoAlbum))]
+[RequireComponent(typeof(PlayerFilmRoll))]
 public class PlayerPauseMenu : MonoBehaviour
 {
     const int ThumbColumns = 4;
@@ -21,7 +21,7 @@ public class PlayerPauseMenu : MonoBehaviour
     [SerializeField] bool showTestAlarmButton = true;
 
     PlayerInput playerInput;
-    PlayerPhotoAlbum album;
+    PlayerFilmRoll filmRoll;
     PlayerHealth health;
     InputAction pauseAction;
     InputAction cancelAction;
@@ -53,8 +53,8 @@ public class PlayerPauseMenu : MonoBehaviour
     {
         if (playerInput == null)
             TryGetComponent(out playerInput);
-        if (album == null)
-            TryGetComponent(out album);
+        if (filmRoll == null)
+            TryGetComponent(out filmRoll);
 
         playerCamera = camera;
         EnsureUi();
@@ -83,7 +83,7 @@ public class PlayerPauseMenu : MonoBehaviour
     void Awake()
     {
         playerInput = GetComponent<PlayerInput>();
-        album = GetComponent<PlayerPhotoAlbum>();
+        filmRoll = GetComponent<PlayerFilmRoll>();
         TryGetComponent(out health);
 
         if (playerCamera == null)
@@ -96,13 +96,17 @@ public class PlayerPauseMenu : MonoBehaviour
 
     void OnEnable()
     {
-        album.PhotosChanged += RefreshPhotoGrid;
+        if (filmRoll == null)
+            TryGetComponent(out filmRoll);
+        if (filmRoll != null)
+            filmRoll.PhotosChanged += RefreshPhotoGrid;
         BindPause();
     }
 
     void OnDisable()
     {
-        album.PhotosChanged -= RefreshPhotoGrid;
+        if (filmRoll != null)
+            filmRoll.PhotosChanged -= RefreshPhotoGrid;
         UnbindPause();
         UnbindCancel();
         if (isOpen)
@@ -717,14 +721,19 @@ public class PlayerPauseMenu : MonoBehaviour
 
         Canvas.ForceUpdateCanvases();
         UpdatePhotoCellSize();
-        EnsureThumbSlotCount(Mathf.Max(album.Count, VisibleThumbSlots));
+        if (filmRoll == null)
+            TryGetComponent(out filmRoll);
+        if (filmRoll == null)
+            return;
+
+        EnsureThumbSlotCount(Mathf.Max(filmRoll.Count, VisibleThumbSlots));
 
         for (int i = 0; i < thumbSlots.Count; i++)
         {
             RawImage slot = thumbSlots[i];
-            if (i < album.Count)
+            if (i < filmRoll.Count)
             {
-                slot.texture = album.Photos[i];
+                slot.texture = filmRoll.Photos[i];
                 slot.color = Color.white;
                 slot.gameObject.SetActive(true);
             }

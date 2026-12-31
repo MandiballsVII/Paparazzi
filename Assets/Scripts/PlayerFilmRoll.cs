@@ -2,14 +2,27 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class PlayerPhotoAlbum : MonoBehaviour
+/// <summary>
+/// Carrete de la ronda: fotos sacadas y límite de disparos.
+/// El álbum permanente del lobby es otro sistema.
+/// </summary>
+public class PlayerFilmRoll : MonoBehaviour
 {
+    [SerializeField]
+    [Min(1)]
+    [Tooltip("Fotos máximas del carrete esta ronda.")]
+    int maxPhotos = 12;
+
     readonly List<PhotoShot> shots = new();
+    int bonusMax;
 
     public event Action PhotosChanged;
 
     public IReadOnlyList<PhotoShot> Shots => shots;
     public int Count => shots.Count;
+    public int MaxPhotos => Mathf.Max(1, maxPhotos + bonusMax);
+    public int Remaining => Mathf.Max(0, MaxPhotos - shots.Count);
+    public bool CanCapture => Remaining > 0;
 
     /// <summary>Compat UI: solo texturas.</summary>
     public IReadOnlyList<Texture2D> Photos
@@ -49,13 +62,42 @@ public class PlayerPhotoAlbum : MonoBehaviour
         AddShot(new PhotoShot(photo, new PhotoEvaluation(), transform));
     }
 
-    public void AddShot(PhotoShot shot)
+    public bool AddShot(PhotoShot shot)
     {
         if (shot == null || shot.Texture == null)
-            return;
+            return false;
+        if (!CanCapture)
+            return false;
 
         shots.Add(shot);
         PhotosChanged?.Invoke();
+        return true;
+    }
+
+    /// <summary>Carrete ampliado u otros bonus de máximo.</summary>
+    public void AddMaxPhotos(int extra)
+    {
+        if (extra == 0)
+            return;
+
+        bonusMax = Mathf.Max(0, bonusMax + extra);
+        PhotosChanged?.Invoke();
+    }
+
+    public void ResetForRound()
+    {
+        bonusMax = 0;
+        Clear();
+    }
+
+    public static void ResetAllForNewRound()
+    {
+        PlayerFilmRoll[] rolls = FindObjectsByType<PlayerFilmRoll>(FindObjectsSortMode.None);
+        for (int i = 0; i < rolls.Length; i++)
+        {
+            if (rolls[i] != null)
+                rolls[i].ResetForRound();
+        }
     }
 
     public void Clear()

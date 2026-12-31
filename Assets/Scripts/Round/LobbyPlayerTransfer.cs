@@ -490,6 +490,9 @@ public static class LobbyPlayerTransfer
         if (!go.TryGetComponent(out PlayerHealth _))
             go.AddComponent<PlayerHealth>();
 
+        if (!go.TryGetComponent(out PlayerStamina _))
+            go.AddComponent<PlayerStamina>();
+
         if (!go.TryGetComponent(out PlayerRagdoll _))
             go.AddComponent<PlayerRagdoll>();
 
@@ -500,8 +503,8 @@ public static class LobbyPlayerTransfer
         if (!go.TryGetComponent(out PlayerAlarmHud _))
             Debug.LogWarning("[Lobby] Falta PlayerAlarmHud en el player (prefab NetworkPlayer).");
 
-        if (!go.TryGetComponent(out PlayerPhotoAlbum _))
-            go.AddComponent<PlayerPhotoAlbum>();
+        if (!go.TryGetComponent(out PlayerFilmRoll _))
+            go.AddComponent<PlayerFilmRoll>();
 
         if (!go.TryGetComponent(out PlayerPhotoCapture _))
             go.AddComponent<PlayerPhotoCapture>();

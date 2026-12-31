@@ -30,10 +30,10 @@ public static class RunEconomy
         settlementBroadcast = false;
     }
 
-    /// <summary>Local: liquida todos los álbumes visibles y actualiza Balance.</summary>
-    public static RunSettlement SettleFromAllLocalAlbums()
+    /// <summary>Local: liquida todos los carretes visibles y actualiza Balance.</summary>
+    public static RunSettlement SettleFromAllLocalFilmRolls()
     {
-        CountAllAlbums(out int controversial, out int famous);
+        CountAllFilmRolls(out int controversial, out int famous);
         return FinalizeSettlement(controversial, famous);
     }
 
@@ -75,16 +75,16 @@ public static class RunEconomy
         Balance = settlement.GrandTotal;
     }
 
-    public static void CountAlbum(PlayerPhotoAlbum album, out int controversial, out int famous)
+    public static void CountFilmRoll(PlayerFilmRoll filmRoll, out int controversial, out int famous)
     {
         controversial = 0;
         famous = 0;
-        if (album == null)
+        if (filmRoll == null)
             return;
 
-        for (int i = 0; i < album.Count; i++)
+        for (int i = 0; i < filmRoll.Count; i++)
         {
-            PhotoShot shot = album.Shots[i];
+            PhotoShot shot = filmRoll.Shots[i];
             if (shot == null || shot.Evaluation == null)
                 continue;
 
@@ -99,14 +99,14 @@ public static class RunEconomy
         }
     }
 
-    static void CountAllAlbums(out int controversial, out int famous)
+    static void CountAllFilmRolls(out int controversial, out int famous)
     {
         controversial = 0;
         famous = 0;
-        PlayerPhotoAlbum[] albums = Object.FindObjectsByType<PlayerPhotoAlbum>(FindObjectsSortMode.None);
-        for (int i = 0; i < albums.Length; i++)
+        PlayerFilmRoll[] rolls = Object.FindObjectsByType<PlayerFilmRoll>(FindObjectsSortMode.None);
+        for (int i = 0; i < rolls.Length; i++)
         {
-            CountAlbum(albums[i], out int c, out int f);
+            CountFilmRoll(rolls[i], out int c, out int f);
             controversial += c;
             famous += f;
         }

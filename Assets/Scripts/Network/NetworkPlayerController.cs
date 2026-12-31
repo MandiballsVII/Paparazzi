@@ -202,6 +202,10 @@ public class NetworkPlayerController : NetworkBehaviour
         if (offlineLocalControl)
             return;
 
+        if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Gameplay"
+            && TryGetComponent(out PlayerFilmRoll filmRoll))
+            filmRoll.ResetForRound();
+
         if (!IsOwner)
         {
             if (controller != null)
@@ -417,8 +421,8 @@ public class NetworkPlayerController : NetworkBehaviour
 
     void EnsurePhotoSystems()
     {
-        if (!TryGetComponent(out PlayerPhotoAlbum _))
-            gameObject.AddComponent<PlayerPhotoAlbum>();
+        if (!TryGetComponent(out PlayerFilmRoll _))
+            gameObject.AddComponent<PlayerFilmRoll>();
 
         if (!TryGetComponent(out PlayerPhotoCapture _))
             gameObject.AddComponent<PlayerPhotoCapture>();
@@ -452,6 +456,9 @@ public class NetworkPlayerController : NetworkBehaviour
             Debug.LogError(
                 "[NetworkPlayer] Falta PlayerHealthHud en el prefab. " +
                 "Tools → Paparazzi → Setup NetworkPlayer Health HUD.");
+
+        if (!TryGetComponent(out PlayerStamina _))
+            gameObject.AddComponent<PlayerStamina>();
     }
 
     public void ServerApplyRodPull(Vector3 target, Transform follow, float speed, float arriveDistance)
